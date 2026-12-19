@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Reflow">
+  <title>Reflow — Turning Leaf (maskable)</title>
+  <!-- Full-bleed square for PWA maskable icons; mark stays inside the central 80% safe circle. -->
+  <rect width="64" height="64" fill="#2F5D8A"/>
+  <path d="M20 14h17a4 4 0 0 1 4 4v21l-11 11H20a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#F7F8FA"/>
+  <path d="M30 50v-7a4 4 0 0 1 4-4h7l-11 11z" fill="#B5D4F2"/>
+</svg>
