@@ -1,5 +1,4 @@
 import {
-  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,7 +12,7 @@ import { THEMES, THEME_META, type ThemeName } from '../config'
 import type { BookDoc } from '../book/types'
 import { describeAiError } from '../ai/deepseek'
 import { loadBookProgress, saveBookProgress } from '../library/progress'
-import { COLUMN_GAP, TR_ERROR_TEXT, measureSectionPages } from './paginator'
+import { COLUMN_GAP, measureSectionPages } from './paginator'
 import {
   FONT_LABELS,
   FONT_STACKS,
@@ -47,7 +46,7 @@ type TurnDir = 'next' | 'prev'
 type Turn = { dir: TurnDir; target: Target; auto: boolean }
 type SheetName = null | 'toc' | 'typography' | 'summarise'
 
-type TrStatus = 'loading' | 'shown' | 'hidden' | 'error'
+type TrStatus = 'loading' | 'shown' | 'error'
 interface TrBlockState {
   status: TrStatus
   text?: string
@@ -55,6 +54,18 @@ interface TrBlockState {
   error?: string
   demo?: boolean
 }
+
+/** Geometry (relative to the reader root) of the overlay that covers the tapped paragraph. */
+interface TrOverlayState {
+  blockId: string
+  top: number
+  left: number
+  width: number
+  minHeight: number
+  maxHeight: number
+}
+
+const TR_ERROR_TEXT = "Couldn't translate — tap to retry"
 
 const THEME_SWATCH: Record<ThemeName, { bg: string; ink: string }> = {
   paper: { bg: '#F7F8FA', ink: '#14181D' },
@@ -94,42 +105,6 @@ function useReducedMotion(): boolean {
 /*  Page rendering                                                     */
 /* ------------------------------------------------------------------ */
 
-/**
- * Clean bilingual layout: the translation is only a Burmese paragraph directly under its
- * source paragraph (thin accent rule, no caption / card chrome). Loading shows slim shimmer
- * bars only; errors show one retry line.
- */
-function TranslationCard({ blockId, state }: { blockId: string; state: TrBlockState }) {
-  if (state.status === 'loading') {
-    return (
-      <aside className="tr-card tr-card--loading" data-tr-for={blockId} aria-label="Translating paragraph">
-        <div className="tr-skel">
-          <i style={{ width: '92%' }} />
-          <i style={{ width: '74%' }} />
-          <i style={{ width: '48%' }} />
-        </div>
-      </aside>
-    )
-  }
-  if (state.status === 'error') {
-    return (
-      <aside className="tr-card tr-card--error" data-tr-for={blockId} role="note">
-        <div className="tr-err">{TR_ERROR_TEXT}</div>
-      </aside>
-    )
-  }
-  if (state.status === 'shown' && state.text) {
-    return (
-      <aside className="tr-card" data-tr-for={blockId} role="note" aria-label="Burmese AI draft translation">
-        <p className="tr-my" lang="my">
-          {state.text}
-        </p>
-      </aside>
-    )
-  }
-  return null
-}
-
 interface SectionPageViewProps {
   book: BookDoc
   target: Target
@@ -137,11 +112,9 @@ interface SectionPageViewProps {
   H: number
   prefs: ReaderPrefs
   briefView: boolean
-  trMode: boolean
-  trBlocks: Record<string, TrBlockState | undefined>
 }
 
-function SectionPageView({ book, target, W, H, prefs, briefView, trMode, trBlocks }: SectionPageViewProps) {
+function SectionPageView({ book, target, W, H, prefs, briefView }: SectionPageViewProps) {
   const section = book.sections[target.sectionIndex]
   if (!section) return null
   const gap = COLUMN_GAP
@@ -166,32 +139,25 @@ function SectionPageView({ book, target, W, H, prefs, briefView, trMode, trBlock
           <h2 className="chapter-title">{section.title}</h2>
           <span className="chapter-rule" aria-hidden="true" />
         </header>
-        {section.blocks.map((block) => {
-          const state = trMode ? trBlocks[block.id] : undefined
-          const card = state && state.status !== 'hidden' ? state : null
-          const content =
-            block.type === 'heading' ? (
-              <h3 className="r-h" data-block-id={block.id}>
-                {block.text}
-              </h3>
-            ) : block.type === 'quote' ? (
-              <blockquote className="r-quote" data-block-id={block.id}>
-                {block.text}
-              </blockquote>
-            ) : block.type === 'listItem' ? (
-              <p className="r-li" data-block-id={block.id}>
-                • {block.text}
-              </p>
-            ) : (
-              <p data-block-id={block.id}>{block.text}</p>
-            )
-          return (
-            <Fragment key={block.id}>
-              {content}
-              {card && <TranslationCard blockId={block.id} state={card} />}
-            </Fragment>
-          )
-        })}
+        {section.blocks.map((block) =>
+          block.type === 'heading' ? (
+            <h3 key={block.id} className="r-h" data-block-id={block.id}>
+              {block.text}
+            </h3>
+          ) : block.type === 'quote' ? (
+            <blockquote key={block.id} className="r-quote" data-block-id={block.id}>
+              {block.text}
+            </blockquote>
+          ) : block.type === 'listItem' ? (
+            <p key={block.id} className="r-li" data-block-id={block.id}>
+              • {block.text}
+            </p>
+          ) : (
+            <p key={block.id} data-block-id={block.id}>
+              {block.text}
+            </p>
+          ),
+        )}
       </div>
     </div>
   )
@@ -580,12 +546,14 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const [turn, setTurn] = useState<Turn | null>(null)
   const [trMode, setTrMode] = useState(false)
   const [trBlocks, setTrBlocks] = useState<Record<string, TrBlockState>>({})
+  const [trOverlay, setTrOverlay] = useState<TrOverlayState | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [briefs, setBriefs] = useState<Record<string, ChapterBrief>>({})
   const [view, setView] = useState<'full' | 'brief'>('full')
   const [sumStatus, setSumStatus] = useState<Record<string, 'queued' | 'running' | 'error'>>({})
   const [summing, setSumming] = useState(false)
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const leafRef = useRef<HTMLDivElement>(null)
 
@@ -602,7 +570,8 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   trModeRef.current = trMode
   const trBlocksRef = useRef(trBlocks)
   trBlocksRef.current = trBlocks
-  const pendingRevealRef = useRef<string | null>(null)
+  const trOverlayRef = useRef(trOverlay)
+  trOverlayRef.current = trOverlay
   const briefsRef = useRef(briefs)
   briefsRef.current = briefs
   const viewRef = useRef(view)
@@ -665,8 +634,6 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         fontSize: prefs.fontSize,
         lineHeight: prefs.lineHeight,
         brief: view === 'brief',
-        trMode,
-        trBlocks,
       }),
     )
     const si = clamp(sectionIndexRef.current, 0, counts.length - 1)
@@ -686,7 +653,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
       pageRef.current = nextPage
       setPage(nextPage)
     }
-  }, [box.w, box.h, prefs.font, prefs.fontSize, prefs.lineHeight, fontEpoch, sections, view, trMode, trBlocks])
+  }, [box.w, box.h, prefs.font, prefs.fontSize, prefs.lineHeight, fontEpoch, sections, view])
 
   // ---- persist reading position ---------------------------------------------
   useEffect(() => {
@@ -767,7 +734,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     viewRef.current = next
     pageRef.current = 0
     setPage(0)
-    pendingRevealRef.current = null
+    setTrOverlay(null)
     setTrBlocks({})
     setView(next)
     setSheet(null)
@@ -804,6 +771,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const goTo = useCallback(
     (dir: TurnDir) => {
       if (turnRef.current) return
+      if (trOverlayRef.current) setTrOverlay(null)
       const target = dir === 'next' ? describeNext() : describePrev()
       if (!target) return
       if (effectiveTurnStyle === 'instant') {
@@ -855,60 +823,24 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     }
   }, [trMode, sectionIndex, sections])
 
-  // If a freshly translated card lands on a later column, bring that column into view.
-  useEffect(() => {
-    const blockId = pendingRevealRef.current
-    if (!blockId || !trMode) return
-    const boxEl = boxRef.current
-    const card = boxEl?.querySelector<HTMLElement>(`[data-tr-for="${blockId}"]`)
-    if (!boxEl || !card) return
-    const offset = Math.round(
-      (card.getBoundingClientRect().left - boxEl.getBoundingClientRect().left) / (box.w + COLUMN_GAP),
-    )
-    if (offset === 0) {
-      pendingRevealRef.current = null
-      return
-    }
-    const si = sectionIndexRef.current
-    const total = pageCountsRef.current[si] ?? 1
-    const target = clamp(pageRef.current + offset, 0, total - 1)
-    pendingRevealRef.current = null
-    if (target !== pageRef.current) {
-      pageRef.current = target
-      setPage(target)
-    }
-  }, [trBlocks, pageCounts, trMode, box.w])
-
   const showToast = useCallback((message: string) => setToast(message), [])
 
+  /** Ensure a translation exists for a block (cache hit or in-memory result resolves instantly). */
   const translateBlock = useCallback(
     async (blockId: string) => {
       const si = sectionIndexRef.current
       const block = sections[si]?.blocks.find((candidate) => candidate.id === blockId)
       if (!block) return
       const current = trBlocksRef.current[blockId]
-      if (current?.status === 'loading') return
-      if (current?.status === 'shown') {
-        setTrBlocks((previous) => ({ ...previous, [blockId]: { ...previous[blockId], status: 'hidden' } }))
-        return
-      }
-      if (current?.text) {
-        // Hidden → show again from memory, or retry an error that already has text: no request.
-        pendingRevealRef.current = blockId
-        setTrBlocks((previous) => ({
-          ...previous,
-          [blockId]: { ...previous[blockId], status: 'shown', error: undefined },
-        }))
-        return
-      }
+      if (current?.status === 'loading' || (current?.status === 'shown' && current.text)) return
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         showToast('Translating needs a connection')
+        setTrBlocks((previous) => ({ ...previous, [blockId]: { status: 'error' } }))
         return
       }
       setTrBlocks((previous) => ({ ...previous, [blockId]: { status: 'loading' } }))
       try {
         const result = await translateText(block.text, { apiKey })
-        pendingRevealRef.current = blockId
         setTrBlocks((previous) => ({
           ...previous,
           [blockId]: { status: 'shown', text: result.translation, cached: result.cached, demo: result.demo },
@@ -923,12 +855,38 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     [apiKey, sections, showToast],
   )
 
+  const closeOverlay = useCallback(() => setTrOverlay(null), [])
+
+  /** Open the Burmese overlay card exactly over the tapped paragraph and start translating it. */
+  const openOverlayForBlock = useCallback(
+    (blockId: string, blockEl: HTMLElement) => {
+      const rootEl = rootRef.current
+      const rootRect = rootEl?.getBoundingClientRect()
+      const blockRect = blockEl.getBoundingClientRect()
+      if (!rootEl || !rootRect) return
+      const top = Math.max(0, Math.round(blockRect.top - rootRect.top))
+      const minHeight = Math.round(blockRect.height)
+      setTrOverlay({
+        blockId,
+        top,
+        left: Math.round(blockRect.left - rootRect.left),
+        width: Math.round(blockRect.width),
+        minHeight,
+        maxHeight: Math.max(minHeight, Math.round(rootRect.height - top - 8)),
+      })
+      void translateBlock(blockId)
+    },
+    [translateBlock],
+  )
+
   const toggleTranslateMode = useCallback(() => {
     setTrMode((previous) => {
       const next = !previous
       if (next) {
         setChromeVisible(true)
         setSheet(null)
+      } else {
+        setTrOverlay(null)
       }
       return next
     })
@@ -938,14 +896,9 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     const boxEl = boxRef.current
     const element = document.elementFromPoint(clientX, clientY) as HTMLElement | null
     if (!boxEl || !element) return
-    const cardEl = element.closest<HTMLElement>('[data-tr-for]')
-    if (cardEl && boxEl.contains(cardEl)) {
-      void translateBlock(cardEl.dataset.trFor as string)
-      return
-    }
     const blockEl = element.closest<HTMLElement>('[data-block-id]')
     if (blockEl && boxEl.contains(blockEl)) {
-      void translateBlock(blockEl.dataset.blockId as string)
+      openOverlayForBlock(blockEl.dataset.blockId as string, blockEl)
       return
     }
     const rect = boxEl.getBoundingClientRect()
@@ -1129,11 +1082,15 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (trOverlayRef.current) {
+          setTrOverlay(null)
+          return
+        }
         if (sheet) setSheet(null)
         else onClose()
         return
       }
-      if (sheet) return
+      if (sheet || trOverlayRef.current) return
       if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
         event.preventDefault()
         goTo('next')
@@ -1171,6 +1128,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const chromeShown = chromeVisible && !sheet
 
   function openSheet(name: Exclude<SheetName, null>) {
+    setTrOverlay(null)
     setChromeVisible(true)
     setSheet(name)
   }
@@ -1182,7 +1140,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   }
 
   return (
-    <div className="relative h-dvh w-full select-none overflow-hidden bg-bg text-ink">
+    <div ref={rootRef} className="relative h-dvh w-full select-none overflow-hidden bg-bg text-ink">
       {/* Stage: fills the screen and receives taps / drags */}
       <div
         className="absolute inset-0 z-0"
@@ -1213,8 +1171,6 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
                   H={H}
                   prefs={prefs}
                   briefView={view === 'brief'}
-                  trMode={trMode}
-                  trBlocks={trBlocks}
                 />
               </div>
               {leafTarget && (
@@ -1226,8 +1182,6 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
                     H={H}
                     prefs={prefs}
                     briefView={view === 'brief'}
-                    trMode={trMode}
-                    trBlocks={trBlocks}
                   />
                 </div>
               )}
@@ -1235,6 +1189,70 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
           )}
         </div>
       </div>
+
+      {/* Burmese translation overlay — covers the tapped paragraph exactly; the page never reflows */}
+      {trOverlay && (
+        <>
+          <button
+            type="button"
+            aria-label="Close translation"
+            tabIndex={-1}
+            className="absolute inset-0 z-[15] cursor-default"
+            onClick={closeOverlay}
+          />
+          <aside
+            className="tr-overlay"
+            style={{
+              top: trOverlay.top,
+              left: trOverlay.left,
+              width: trOverlay.width,
+              minHeight: trOverlay.minHeight,
+              maxHeight: trOverlay.maxHeight,
+              fontSize: prefs.fontSize,
+            }}
+            role="dialog"
+            aria-label="Burmese translation"
+            data-tr-overlay={trOverlay.blockId}
+          >
+            <button
+              type="button"
+              className="tr-overlay-close"
+              aria-label="Close translation"
+              onClick={closeOverlay}
+            >
+              <XIcon className="h-4 w-4" />
+            </button>
+            {(() => {
+              const state = trBlocks[trOverlay.blockId]
+              if (state?.status === 'shown' && state.text) {
+                return (
+                  <p className="tr-my" lang="my">
+                    {state.text}
+                  </p>
+                )
+              }
+              if (state?.status === 'error') {
+                return (
+                  <button
+                    type="button"
+                    className="tr-overlay-error"
+                    onClick={() => void translateBlock(trOverlay.blockId)}
+                  >
+                    {TR_ERROR_TEXT}
+                  </button>
+                )
+              }
+              return (
+                <div className="tr-skel" aria-label="Translating paragraph">
+                  <i style={{ width: '92%' }} />
+                  <i style={{ width: '78%' }} />
+                  <i style={{ width: '54%' }} />
+                </div>
+              )
+            })()}
+          </aside>
+        </>
+      )}
 
       {/* Top chrome */}
       <header

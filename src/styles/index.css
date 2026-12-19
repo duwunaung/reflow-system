@@ -495,23 +495,27 @@
     background: linear-gradient(to left, rgba(0, 0, 0, .12), transparent);
   }
 
-  /* ---------------- Tap-to-translate: clean bilingual paragraph (ARCHITECTURE.md §6.7) ----------------
-     The translation is only a Burmese paragraph directly under its source — no caption, no card chrome. */
-  .reader-columns .tr-card {
-    display: block;
-    break-inside: avoid;
-    margin: -.1em 0 1.05em;
-    padding: 1px 0 1px 14px;
+  /* ---------------- Tap-to-translate overlay (ARCHITECTURE.md §6.7) ----------------
+     The translation is drawn OVER the tapped paragraph's area — the page flow never changes. */
+  .tr-overlay {
+    position: absolute;
+    z-index: 16;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 14px 44px 14px 18px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
     border-left: 2px solid var(--accent);
-    background: transparent;
-    border-radius: 0;
+    border-radius: 16px;
+    box-shadow: var(--shadow-lg);
+    color: var(--ink);
     text-align: left;
-    font-family: var(--font-ui);
   }
-  .reader-columns .tr-card p.tr-my {
+  .tr-overlay p.tr-my {
     margin: 0;
     font-family: var(--font-myanmar);
-    font-size: .95em;
+    font-size: 1em;
     line-height: var(--lh-myanmar);
     letter-spacing: 0;
     hyphens: none;
@@ -519,31 +523,48 @@
     color: var(--ink);
     text-align: left;
   }
-  .reader-columns .tr-card--loading {
-    padding-top: 3px;
-    padding-bottom: 3px;
-    border-left-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  .tr-overlay-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
   }
-  .reader-columns .tr-card--error {
-    margin-top: .1em;
-    padding: 8px 12px;
-    border-left-color: var(--sem-error);
-    background: color-mix(in srgb, var(--sem-error) 8%, var(--surface));
-    border-radius: 10px;
+  .tr-overlay-close:hover {
+    background: var(--surface-2);
+    color: var(--ink);
   }
-  .reader-columns .tr-card--error .tr-err {
+  .tr-overlay-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .tr-overlay-error {
+    display: block;
+    border: 0;
+    background: transparent;
+    padding: 0;
     font-family: var(--font-ui);
     font-size: 13px;
-    line-height: 18px;
+    line-height: 19px;
     font-weight: 600;
     color: var(--sem-error);
+    text-align: left;
+    cursor: pointer;
   }
-  .reader-columns .tr-skel {
+  .tr-overlay .tr-skel {
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 8px;
+    padding-top: 2px;
   }
-  .reader-columns .tr-skel i {
+  .tr-overlay .tr-skel i {
     display: block;
     height: 12px;
     border-radius: 6px;

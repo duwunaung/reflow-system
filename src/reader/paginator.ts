@@ -4,14 +4,6 @@ import { FONT_STACKS, type ReadingFont } from './prefs'
 /** Horizontal gap between CSS multi-column pages — also the distance a flipped page travels. */
 export const COLUMN_GAP = 48
 
-/* Shared copy so the hidden measurer and the visible React card have identical geometry. */
-export const TR_ERROR_TEXT = "Couldn't translate — tap to retry"
-
-export interface MeasureCardState {
-  status: 'loading' | 'shown' | 'hidden' | 'error'
-  text?: string
-}
-
 export interface MeasureOptions {
   font: ReadingFont
   fontSize: number
@@ -19,8 +11,6 @@ export interface MeasureOptions {
   gap?: number
   /** True while rendering the Briefs edition (disables the chapter drop cap, like the reader). */
   brief?: boolean
-  trMode?: boolean
-  trBlocks?: Record<string, MeasureCardState | undefined>
 }
 
 /** Same element/class structure as the React renderer for each block type. */
@@ -44,53 +34,12 @@ function buildBlockElement(block: Block): HTMLElement {
 }
 
 /**
- * Builds the same DOM structure as <TranslationCard> so heights match the visible page.
- * Deliberately minimal: just the Burmese paragraph (or shimmer bars / one error line) —
- * no caption, no card chrome.
- */
-function buildCard(card: MeasureCardState, blockId: string): HTMLElement {
-  const aside = document.createElement('aside')
-  aside.setAttribute('data-tr-for', blockId)
-
-  if (card.status === 'loading') {
-    aside.className = 'tr-card tr-card--loading'
-    const skeleton = document.createElement('div')
-    skeleton.className = 'tr-skel'
-    for (const width of ['92%', '74%', '48%']) {
-      const bar = document.createElement('i')
-      bar.style.width = width
-      skeleton.appendChild(bar)
-    }
-    aside.appendChild(skeleton)
-    return aside
-  }
-
-  if (card.status === 'error') {
-    aside.className = 'tr-card tr-card--error'
-    const error = document.createElement('div')
-    error.className = 'tr-err'
-    error.textContent = TR_ERROR_TEXT
-    aside.appendChild(error)
-    return aside
-  }
-
-  aside.className = 'tr-card'
-  const burmese = document.createElement('p')
-  burmese.className = 'tr-my'
-  burmese.lang = 'my'
-  burmese.textContent = card.text ?? ''
-  aside.appendChild(burmese)
-  return aside
-}
-
-/**
  * Count the pages of one section without React, using a hidden DOM node styled exactly
  * like the visible `.reader-columns` element (same class names, same inline geometry and
  * font). CSS multi-column with a fixed height produces overflow columns; `scrollWidth`
  * therefore equals `pages * width + (pages - 1) * gap`.
  *
- * When translate mode is on, inline translation cards are appended after their source
- * paragraphs (same DOM as the reader) so page counts reflect the extra blocks.
+ * Translations are an overlay and never enter this flow, so page counts are unaffected by them.
  */
 export function measureSectionPages(
   section: Section,
@@ -134,10 +83,6 @@ export function measureSectionPages(
 
   for (const block of section.blocks) {
     host.appendChild(buildBlockElement(block))
-    if (options.trMode) {
-      const card = options.trBlocks?.[block.id]
-      if (card && card.status !== 'hidden') host.appendChild(buildCard(card, block.id))
-    }
   }
 
   document.body.appendChild(host)
