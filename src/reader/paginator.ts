@@ -5,10 +5,7 @@ import { FONT_STACKS, type ReadingFont } from './prefs'
 export const COLUMN_GAP = 48
 
 /* Shared copy so the hidden measurer and the visible React card have identical geometry. */
-export const TR_CAPTION_SHOWN = '✦ AI draft · cached · tap to hide'
-export const TR_CAPTION_LOADING = 'Translating this paragraph…'
-export const TR_ERROR_TITLE = "⚠ Couldn't translate this paragraph"
-export const TR_ERROR_HINT = 'Tap to retry'
+export const TR_ERROR_TEXT = "Couldn't translate — tap to retry"
 
 export interface MeasureCardState {
   status: 'loading' | 'shown' | 'hidden' | 'error'
@@ -46,7 +43,11 @@ function buildBlockElement(block: Block): HTMLElement {
   return element
 }
 
-/** Builds the same DOM structure as <TranslationCard> so card heights match the visible page. */
+/**
+ * Builds the same DOM structure as <TranslationCard> so heights match the visible page.
+ * Deliberately minimal: just the Burmese paragraph (or shimmer bars / one error line) —
+ * no caption, no card chrome.
+ */
 function buildCard(card: MeasureCardState, blockId: string): HTMLElement {
   const aside = document.createElement('aside')
   aside.setAttribute('data-tr-for', blockId)
@@ -55,31 +56,21 @@ function buildCard(card: MeasureCardState, blockId: string): HTMLElement {
     aside.className = 'tr-card tr-card--loading'
     const skeleton = document.createElement('div')
     skeleton.className = 'tr-skel'
-    for (const width of ['94%', '88%', '56%']) {
+    for (const width of ['92%', '74%', '48%']) {
       const bar = document.createElement('i')
       bar.style.width = width
       skeleton.appendChild(bar)
     }
     aside.appendChild(skeleton)
-    const caption = document.createElement('div')
-    caption.className = 'tr-cap'
-    const spinner = document.createElement('span')
-    spinner.className = 'spinner tr-spin'
-    caption.append(spinner, document.createTextNode(TR_CAPTION_LOADING))
-    aside.appendChild(caption)
     return aside
   }
 
   if (card.status === 'error') {
     aside.className = 'tr-card tr-card--error'
-    const title = document.createElement('div')
-    title.className = 'tr-err'
-    title.textContent = TR_ERROR_TITLE
-    aside.appendChild(title)
-    const caption = document.createElement('div')
-    caption.className = 'tr-cap'
-    caption.textContent = TR_ERROR_HINT
-    aside.appendChild(caption)
+    const error = document.createElement('div')
+    error.className = 'tr-err'
+    error.textContent = TR_ERROR_TEXT
+    aside.appendChild(error)
     return aside
   }
 
@@ -89,10 +80,6 @@ function buildCard(card: MeasureCardState, blockId: string): HTMLElement {
   burmese.lang = 'my'
   burmese.textContent = card.text ?? ''
   aside.appendChild(burmese)
-  const caption = document.createElement('div')
-  caption.className = 'tr-cap'
-  caption.textContent = TR_CAPTION_SHOWN
-  aside.appendChild(caption)
   return aside
 }
 

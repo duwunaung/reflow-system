@@ -13,14 +13,7 @@ import { THEMES, THEME_META, type ThemeName } from '../config'
 import type { BookDoc } from '../book/types'
 import { describeAiError } from '../ai/deepseek'
 import { loadBookProgress, saveBookProgress } from '../library/progress'
-import {
-  COLUMN_GAP,
-  TR_CAPTION_LOADING,
-  TR_CAPTION_SHOWN,
-  TR_ERROR_HINT,
-  TR_ERROR_TITLE,
-  measureSectionPages,
-} from './paginator'
+import { COLUMN_GAP, TR_ERROR_TEXT, measureSectionPages } from './paginator'
 import {
   FONT_LABELS,
   FONT_STACKS,
@@ -101,19 +94,19 @@ function useReducedMotion(): boolean {
 /*  Page rendering                                                     */
 /* ------------------------------------------------------------------ */
 
-/** Inline AI-draft translation card shown directly below its source paragraph. */
+/**
+ * Clean bilingual layout: the translation is only a Burmese paragraph directly under its
+ * source paragraph (thin accent rule, no caption / card chrome). Loading shows slim shimmer
+ * bars only; errors show one retry line.
+ */
 function TranslationCard({ blockId, state }: { blockId: string; state: TrBlockState }) {
   if (state.status === 'loading') {
     return (
       <aside className="tr-card tr-card--loading" data-tr-for={blockId} aria-label="Translating paragraph">
         <div className="tr-skel">
-          <i style={{ width: '94%' }} />
-          <i style={{ width: '88%' }} />
-          <i style={{ width: '56%' }} />
-        </div>
-        <div className="tr-cap">
-          <span className="spinner tr-spin" aria-hidden="true" />
-          {TR_CAPTION_LOADING}
+          <i style={{ width: '92%' }} />
+          <i style={{ width: '74%' }} />
+          <i style={{ width: '48%' }} />
         </div>
       </aside>
     )
@@ -121,8 +114,7 @@ function TranslationCard({ blockId, state }: { blockId: string; state: TrBlockSt
   if (state.status === 'error') {
     return (
       <aside className="tr-card tr-card--error" data-tr-for={blockId} role="note">
-        <div className="tr-err">{TR_ERROR_TITLE}</div>
-        <div className="tr-cap">{TR_ERROR_HINT}</div>
+        <div className="tr-err">{TR_ERROR_TEXT}</div>
       </aside>
     )
   }
@@ -132,7 +124,6 @@ function TranslationCard({ blockId, state }: { blockId: string; state: TrBlockSt
         <p className="tr-my" lang="my">
           {state.text}
         </p>
-        <div className="tr-cap">{TR_CAPTION_SHOWN}</div>
       </aside>
     )
   }
@@ -1316,7 +1307,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
                 <ChevronLeftIcon className="h-5 w-5" />
               </button>
               <span className="text-[11px] font-medium text-ink-muted">
-                Burmese mode · tap a paragraph
+                Burmese mode · AI draft · tap a paragraph
               </span>
               <button
                 type="button"

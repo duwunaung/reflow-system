@@ -495,15 +495,16 @@
     background: linear-gradient(to left, rgba(0, 0, 0, .12), transparent);
   }
 
-  /* ---------------- Tap-to-translate inline cards (ARCHITECTURE.md §6.7) ---------------- */
+  /* ---------------- Tap-to-translate: clean bilingual paragraph (ARCHITECTURE.md §6.7) ----------------
+     The translation is only a Burmese paragraph directly under its source — no caption, no card chrome. */
   .reader-columns .tr-card {
     display: block;
     break-inside: avoid;
-    margin: .25em 0 1.05em;
-    padding: 10px 12px 8px;
-    background: var(--accent-soft);
+    margin: -.1em 0 1.05em;
+    padding: 1px 0 1px 14px;
     border-left: 2px solid var(--accent);
-    border-radius: 12px;
+    background: transparent;
+    border-radius: 0;
     text-align: left;
     font-family: var(--font-ui);
   }
@@ -518,20 +519,17 @@
     color: var(--ink);
     text-align: left;
   }
-  .reader-columns .tr-cap {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 4px;
-    font-family: var(--font-ui);
-    font-size: 11px;
-    line-height: 15px;
-    font-weight: 600;
-    color: var(--ink-muted);
+  .reader-columns .tr-card--loading {
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border-left-color: color-mix(in srgb, var(--accent) 32%, transparent);
   }
   .reader-columns .tr-card--error {
-    background: color-mix(in srgb, var(--sem-error) 8%, var(--surface));
+    margin-top: .1em;
+    padding: 8px 12px;
     border-left-color: var(--sem-error);
+    background: color-mix(in srgb, var(--sem-error) 8%, var(--surface));
+    border-radius: 10px;
   }
   .reader-columns .tr-card--error .tr-err {
     font-family: var(--font-ui);
@@ -543,7 +541,7 @@
   .reader-columns .tr-skel {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
   }
   .reader-columns .tr-skel i {
     display: block;
@@ -561,12 +559,6 @@
   @keyframes shimmer {
     0% { background-position: 100% 0; }
     100% { background-position: 0 0; }
-  }
-  .tr-spin {
-    width: 11px !important;
-    height: 11px !important;
-    min-width: 11px;
-    border-width: 1.5px !important;
   }
 
   /* ---------------- Range slider (Aa sheet) ---------------- */
