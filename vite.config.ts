@@ -19,7 +19,7 @@ export default defineConfig({
         name: 'Reflow — private bookshelf',
         short_name: 'Reflow',
         description:
-          'Read PDFs and EPUBs like a real book, with chapter briefs and tap-to-translate Burmese.',
+          'Read PDFs and EPUBs like a real book, with chapter briefs and a long-press English–Myanmar dictionary.',
         theme_color: '#2F5D8A',
         background_color: '#F7F8FA',
         display: 'standalone',
@@ -33,7 +33,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest,json}'],
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,

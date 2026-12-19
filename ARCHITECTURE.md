@@ -1,9 +1,9 @@
 # Reflow — Architecture
 
 > **Working name:** Reflow
-> **One-liner:** Connect your DeepSeek key → drop a PDF or EPUB → PDF pages are rebuilt into clean, reflowable chapters by DeepSeek Vision → read them page-by-page with a real page flip → flip to a chapter-by-chapter summary edition → toggle Burmese mode and tap any paragraph for an AI-draft translation.
+> **One-liner:** Connect your DeepSeek key → drop a PDF or EPUB → PDF pages are rebuilt into clean, reflowable chapters by DeepSeek Vision → read them page-by-page with a real page flip → flip to a chapter-by-chapter summary edition → long-press any word for an English → Burmese dictionary lookup (built-in offline dictionary + optional DeepSeek fallback).
 > **Hosting:** GitHub Pages (pure static PWA, no backend)
-> **Status:** architecture spec, pre-implementation
+> **Status:** architecture spec + implemented prototype (see README for what works today)
 > **Design system:** Ink & Paper — see `design-system/design-preview.html` and §9
 
 ---
@@ -20,7 +20,7 @@
 | G4 | Local-first library | Books, converted chapters, summaries, progress and key live only in the phone's browser storage; no server of ours exists |
 | G5 | Handle any PDF, including scans | AI-assisted conversion (DeepSeek Vision) is the default PDF path; EPUB uploads bypass conversion entirely |
 | G6 | Shareable portfolio artefact | Live URL, installable PWA, bundled public-domain demo book with pre-computed conversion + briefs, published eval tables |
-| G7 | Burmese on-demand translation | One reader toggle turns on Burmese mode; tapping any paragraph shows an inline EN→မြန်မာ AI-draft translation below it, cached locally |
+| G7 | Word-level English → မြန်မာ dictionary | Long-press any word in the reader for an instant gloss from the bundled offline dictionary (Ornagai V2, MIT); a missing word offers an optional one-tap DeepSeek lookup, cached locally |
 
 ### Non-goals (MVP)
 
@@ -30,7 +30,7 @@
 - No provider picker — DeepSeek only, with an editable base URL as an escape hatch.
 - No OCR/vision fallback other than DeepSeek (local pdf.js text extraction is the only fallback).
 - No TTS, highlights, bookmarks, or "ask this book" chat in MVP.
-- **Translation is paragraph on-demand only:** no whole-book batch translation, no separate Burmese edition/progress slot, no translated briefs yet, no UI localisation, no Zawgyi output, no human-reviewed translation (everything is labelled "AI draft — not reviewed").
+- **Burmese help is word-level only:** no paragraph / chapter / whole-book translation, no separate Burmese edition or progress slot, no translated briefs, no UI localisation, no Zawgyi output. Built-in dictionary glosses are terse reference data; DeepSeek word lookups run only when the reader taps the button and are labelled "AI draft — not reviewed".
 
 ---
 
@@ -64,17 +64,18 @@
 ```
 ┌──────────────────────────── Phone browser / installed PWA ────────────────────────────┐
 │                                                                                        │
-│  GitHub Pages (static shell, cached by service worker)                                │
+│  GitHub Pages (static shell, cached by service worker)                                 │
 │    HTML · JS · CSS · fonts · pdf.js assets · demo book (BookDoc + prebaked briefs)     │
 │                                                                                        │
 │  App runtime                                                                           │
 │    onboarding gate ── key check ──► localStorage (key, model, baseUrl, prefs)          │
-│    shelf/library   ◄──► IndexedDB (books, originals, assets, jobs, briefs, progress)   │
+│    shelf/library   ◄──► IndexedDB reflow (books, briefs, dictionary) + localStorage    │
 │    convert/pdf     ── pdf.js worker → page JPEGs + local text + outline                │
 │    convert/vision  ── page JPEGs ──► DeepSeek chat/completions (deepseek-flash)        │
 │    convert/epub    ── fflate + DOMParser → BookDoc (no network)                        │
 │    reader          ── paginator + PageFlip engine (DOM only)                           │
 │    summary         ── chapter text ──► DeepSeek chat/completions (deepseek-flash)      │
+│    dictionary      ── bundled en-my.json → word card; missing word ─(on tap)→ DeepSeek │
 │                                                                                        │
 └───────────────────────────────────────┬────────────────────────────────────────────────┘
                                         │ HTTPS (only when the user acts)
@@ -166,21 +167,18 @@ interface ChapterBrief {
 
 > Stretch: `BookBrief { oneLiner, takeaways[5..7] }` generated in a reduce call over chapter TL;DRs (thinking may be enabled for this single call).
 
-**Translation cache record** (paragraph on-demand, EN → မြန်မာ; see §6.7):
+**AI word-lookup cache record** (optional DeepSeek fallback for words missing from the bundled dictionary; see §6.7):
 
 ```ts
-interface TranslationRecord {
-  key: string;                       // `${textHash}:${lang}:${model}:${promptVersion}`
-  textHash: string;                  // sha-256 of the normalised source block text
-  lang: 'my';                        // target language (design stays generic)
-  sourceText: string;                // kept for debugging / re-display without re-reading blocks
-  translation: string;               // Burmese Unicode text (AI draft)
-  model: string;                     // 'deepseek-flash'
-  promptVersion: string;             // 'translate-my@1'
-  usage?: TokenUsage;
-  createdAt: number;
+interface AiWordEntry {
+  word: string;                      // base form returned by the model (e.g. "small")
+  pos: string;                       // short part-of-speech tag: n, v, adj, adv …
+  meanings: string[];                // 1..3 Burmese Unicode glosses, best fit for the sentence first
+  demo?: boolean;                    // demo-mode sample — never written to IndexedDB
 }
 ```
+
+Stored in the `dictionary` IndexedDB store under `ai:<lowercased word>`. Built-in dictionary entries are not stored in IndexedDB: `public/dictionary/en-my.json` maps each headword to 1–3 `[part of speech, Burmese definition]` senses (23,005 headwords / 27,081 glosses).
 
 
 ### 4.3 Conversion job model
@@ -245,28 +243,32 @@ interface ReaderPrefs {
 }
 
 // Session-only, per open book (not persisted):
-interface TranslateState {
-  mode: boolean;                     // single toggle pill in the reader top bar
-  blocks: Record<string, 'idle' | 'loading' | 'shown' | 'hidden' | 'error'>;
-}
+type DictBase = { rawWord: string; word: string; anchor: WordRect; sentence: string };
+type DictState = DictBase & (
+  | { phase: 'loading' }
+  | { phase: 'found'; matched: string; senses: [pos: string, definition: string][] }
+  | { phase: 'miss' }
+  | { phase: 'ai-loading' }
+  | { phase: 'ai-found'; entry: AiWordEntry; cached: boolean }
+  | { phase: 'ai-error'; message: string }
+);
 ```
 
-> When `mode` turns on, any block that already has a cached `TranslationRecord` (matched by `sha256(normalised block text)`) is shown automatically; untranslated blocks show the tappable cue. Cached translations survive reloads; the mode toggle and per-block hidden state do not.
+> `DictState` lives only in the open reader; closing the card, turning the page, switching view, opening a sheet or leaving the reader discards it. Built-in lookups are instant once `en-my.json` is loaded; AI entries survive reloads in IndexedDB `dictionary`. There is no persistent "dictionary mode" or per-word state left behind on the page.
 
-### 4.5 IndexedDB schema (`reflow`, version 1)
+### 4.5 IndexedDB schema (`reflow`, version 3)
+
+Implemented stores (plain key-value; no secondary indexes needed at this scale):
 
 | Store | Key | Value | Notes |
 |-------|-----|-------|-------|
-| `books` | `id` | `{ id, meta, doc: BookDoc, summarisable: boolean }` | `meta` duplicates shelf fields for cheap listing |
-| `originals` | `bookId` | `{ blob: Blob, mime: string }` | Original PDF/EPUB — used for "original page peek"; droppable if quota is tight |
-| `assets` | `assetId` | `{ blob: Blob, mime: string }` | Cover thumbnails, book images, snapshot pages |
-| `jobs` | `bookId` | `ConversionJob` | Written after each page → resume/cancel/retry |
-| `briefs` | `key` | `ChapterBrief` | Secondary index `byBook` on `bookId` |
-| `progress` | `bookId` | `BookProgress` | Written debounced every page turn |
-| `translations` | `key` | `TranslationRecord` | Paragraph cache keyed by source-text hash — shared across books, never re-charged |
-| `settings` | `key` | any | `readerPrefs`, `storageConsent`, etc. |
+| `books` | `id` | `BookRecord` (`{ id, meta, doc: BookDoc, … }`) | Shelf listing + reader source; seeded with the demo book |
+| `briefs` | `bookId` | `Record<sectionId, ChapterBrief>` | Chapter briefs per book; written as each chapter completes |
+| `dictionary` | `ai:<word>` | `AiWordEntry` | DeepSeek word-lookup cache shared across books, never re-charged (added in v3) |
 
-**`localStorage`:** `reflow.apiKey` (unless "session only"), `reflow.baseUrl`, `reflow.model`, `reflow.promptOverrides?` (dev only). Nothing else.
+Planned / stretch stores (not in the prototype yet): `originals` (original PDF/EPUB blob for page peek), `assets` (cover thumbnails, images, snapshot pages), `jobs` (per-page conversion checkpoint → resume after reload), `progress`, `settings`. Today per-book reading progress lives in `localStorage` (`reflow.progress.<bookId>`), and conversion jobs live in memory.
+
+**`localStorage`:** `reflow.apiKey` (or `reflow.apiKey.session`), `reflow.baseUrl`, `reflow.theme`, `reflow.readerPrefs`, `reflow.demoProgress`, `reflow.progress.<bookId>`. Nothing else.
 
 ---
 
@@ -274,65 +276,52 @@ interface TranslateState {
 
 ```
 src/
-  main.tsx, App.tsx            screen state machine: onboarding → shelf → reader
-  config.ts                    constants: model ids, prompt versions, pricing table, limits
+  main.tsx, App.tsx            screen state: gate → shelf → reader; theme + balance orchestration
+  config.ts                    constants: defaults, storage keys, AI mode (mock | real), themes
   ai/
-    deepseek.ts                thin client: chat(), chatVision(), balance(), cost helpers
-    errors.ts                  error taxonomy + user-facing messages
-    usage.ts                   token usage accounting & cost estimation (peak/off-peak)
-  db/
-    schema.ts                  idb open/upgrade
-    books.ts, jobs.ts, briefs.ts, progress.ts, settings.ts, assets.ts, translations.ts
-    storage.ts                 persist(), estimate(), wipeAll()
+    chat.ts                    shared DeepSeek chat-completions client (text / vision / json, abort → AbortError)
+    deepseek.ts                balance adapter + AiError taxonomy + describeAiError()
+    client.ts                  fetchBalance() facade → mock or real based on AI_MODE
+    mock.ts                    demo backend (any key passes; sk-invalid / sk-zero)
+  book/types.ts                BookDoc / Section / Block / BookRecord contract
+  library/
+    db.ts                      IndexedDB `reflow` v3: books, briefs, dictionary
+    books.ts, progress.ts, briefs.ts
+  import/epub.ts               on-device EPUB parser (fflate, OPF/spine/nav/NCX, XHTML → blocks, cover)
   convert/
-    pdf/
-      extract.ts               pdf.js: metadata, outline, per-page text lines, page count
-      render.ts                pdf.js → canvas → JPEG blob/dataURL at target size
-    vision/
-      prompt.ts                conversion system/user prompts (versioned)
-      schema.ts                Zod: ConversionPageResult
-      crop.ts                  full page vs top/bottom half crops
-      engine.ts                job queue, concurrency, retry, pause/resume, cancel
-      sanitize.ts              DOMPurify allowlist → Block[]
-      assemble.ts              pages → sections (outline → model hints → auto-part) + quality checks
-    epub/
-      unzip.ts                 fflate, DRM detect, container.xml → OPF
-      parse.ts                 spine + nav/NCX → Section[] (XHTML walk → Block[])
-      covers.ts                cover asset extraction
+    pdfjs.ts                   pdf.js wrapper: outline, per-page text, page render
+    prompt.ts                  `pdf-convert@1` prompts
+    vision.ts                  one Vision page call
+    html.ts                    HTML-subset parser → Block[]
+    assemble.ts                chapters (outline → model hints → auto parts), front-matter skip
+    engine.ts                  job queue (concurrency 3), retries, per-page local fallback, cancel
+    estimate.ts                cost / time estimate
   summary/
-    prompt.ts                  chapter brief prompt (versioned)
-    schema.ts                  Zod: ChapterBriefResult
-    ground.ts                  quote verification against source blocks
-    engine.ts                  queue (concurrency 3), cache lookup, resume, cancel
-    briefDoc.ts                ChapterBrief[] → synthetic BookDoc "summary edition"
-  translate/
-    prompt.ts                  EN→MY paragraph prompt (versioned)
-    schema.ts                  Zod: TranslationResult { translation }
-    checks.ts                  Myanmar-script ratio, length ratio, non-empty
-    engine.ts                  translateBlock(): cache lookup → DeepSeek → checks → cache write
-    hash.ts                    textHash = sha-256 of normalised block text
+    prompt.ts                  `chapter-summary@1` prompt
+    engine.ts                  per-chapter queue, quote grounding, repair retry, cache write
+    briefDoc.ts                ChapterBrief[] → synthetic BookDoc "Briefs edition"
+    types.ts
+  dictionary/
+    dictionary.ts              built-in EN→MY lookup: lazy load JSON, normalise, irregular + suffix fallbacks
+    hitTest.ts                 caret APIs → word under a point, its Range rect and sentence context
+    aiWord.ts                  optional DeepSeek word lookup + IndexedDB `dictionary` cache
   reader/
-    paginator.ts               CSS multicol measuring + page maps + cache
-    PageFlip.tsx               flip stage: base layer + leaf layer, pointer gestures
-    Reader.tsx                 chrome, tap zones, keyboard, preload neighbours, translate mode
-    TranslateLayer.tsx         inline Burmese card (loading / shown / hidden / error + retry)
-    TypographySheet.tsx, TocDrawer.tsx, ProgressLine.tsx
-    themes.css                 reader CSS variables per theme (+ Burmese typography rules)
-  shelf/
-    Shelf.tsx, BookCard.tsx, AddBookFlow.tsx, ConvertProgressCard.tsx
-  onboarding/
-    Gate.tsx                   hard-gate "Connect DeepSeek" screen
-  ui/                          Button, Sheet, Spinner, icons, toasts
-evals/
-  convert.eval.ts              CER/WER/word-ratio/failure-rate/cost per page
-  summary.eval.ts              schema validity, groundedness, coverage, faithfulness
-  translate.eval.ts            JSON validity, script ratio, length ratio, leftover-English
-  fixtures/                    public-domain books + expected references
+    Reader.tsx                 pagination, 3D flip, long-press dictionary, TOC, Aa, Summarise, Briefs
+    DictionaryPopover.tsx      anchored word card (loading / found / miss / DeepSeek states)
+    paginator.ts               CSS multicol measuring + page maps
+    prefs.ts                   fonts, limits, localStorage prefs
+  shelf/Shelf.tsx              library shelf, EPUB import, PDF confirm/progress, Settings screen
+  onboarding/Gate.tsx          hard-gate "Connect DeepSeek" screen
+  ui/                          Logo, Icons, Switch
+  lib/                         storage helpers (key / base URL / theme), image downscale
+  demo/                        artOfWar.json fixture + demo book builder
+  styles/                      tokens.css · themes.css · typography.css · index.css
+scripts/
+  build-dictionary.mjs         Ornagai V2 SQL dump (Zawgyi) → public/dictionary/en-my.json (Unicode)
 public/
-  pdfjs/                       worker, cmaps, standard_fonts, wasm
-  fonts/                       Literata, Source Serif 4, Inter, Noto Sans Myanmar (woff2, subset)
-  demo/                        demo BookDoc JSON + prebaked briefs JSON + assets
-  icons/, manifest handled by vite-plugin-pwa
+  dictionary/                  en-my.json (23,005 headwords) + LICENSE.txt (Ornagai MIT) + README.md
+  favicon.svg, icons/          Turning Leaf mark + PWA icons
+evals/                         planned: conversion + summary eval scripts
 ```
 
 ---
@@ -486,8 +475,8 @@ Reader
  ├─ view: 'full' | 'brief'
  ├─ section index + page index in section
  ├─ chrome visible?
- ├─ overlay: null | 'toc' | 'typography' | 'menu' | 'summarise'
- ├─ translate: TranslateState        // mode + per-block state (§6.7)
+ ├─ sheet: null | 'toc' | 'typography' | 'summarise'
+ ├─ dict: DictState | null           // long-press word lookup (§6.7)
  └─ flip: idle | dragging(progress) | animating(target)
 ```
 
@@ -526,9 +515,9 @@ stage (perspective: 1800px; overflow: hidden; touch-action: none)
 - **Content cloning:** the leaf is a clipped clone of the measured column container translated to its page (`aria-hidden`, `inert`), so text layout is identical to the base layer; links/tap zones only live on the base layer.
 - **Layers rendered:** current page + neighbour only (2 column containers per direction), memory bounded.
 - **Turn styles:** `flip` (above), `slide` (new page slides over with a soft edge shadow — cheaper), `instant`. `prefers-reduced-motion: reduce` forces `slide` unless the user explicitly chose `flip`.
-- **Tap zones (translate mode OFF):** left 30 % = previous, right 30 % = next, centre = toggle chrome. Link/anchor clicks (`a`, `[data-jump-section]`) take precedence and never turn the page.
-- **Translate mode ON:** tap = act on the text block under the finger (translate / show / hide; links still win). Page turns remain via drag-flip and new prev/next chevrons in the bottom bar; taps on the page margins outside the text column still flip. Leaving the mode restores the normal tap zones.
-- **Keyboard:** `←/PageUp` previous, `→/PageDown/Space` next, `Esc` close overlay.
+- **Tap zones:** left 32 % = previous, right 32 % = next, centre = toggle chrome. A tap must move < 12 px and finish < 600 ms, so drags never turn into taps.
+- **Long-press word lookup:** holding still for ~420 ms opens the dictionary on the word under the finger (§6.7). Moving > 8 px cancels the timer so the same gesture becomes a page drag; releasing after a lookup never triggers a tap; while the card is open a full-screen layer blocks page gestures (a press outside closes it, header/footer stay clickable).
+- **Keyboard:** `←/PageUp` previous, `→/PageDown/Space` next, `Esc` closes the dictionary card first, then the open sheet, then the reader; page keys are ignored while the dictionary or a sheet is open.
 
 **Chapter-boundary turns**
 
@@ -536,8 +525,8 @@ Turning past the last page of section *k* loads section *k+1*'s page 0 as the ta
 
 **Chrome (overlays, not layout)**
 
-- Top bar: back to shelf · book title (chapter subtitle) · Burmese toggle pill `EN→မြန်မာ` (glyph `က` on narrow screens) · TOC · `Aa` · Summarise/toggle (`✦` button opens the summary sheet; once briefs exist it becomes the `Full text ⟷ Summaries` segmented control).
-- Bottom: thin progress line + `Chapter 3 · page 4 of 18 · 27 %`; when translate mode is ON, prev/next chevrons sit beside the `Full text ⟷ Briefs` segmented control.
+- Top bar (4 buttons, no dictionary chrome): back to shelf · book title (chapter subtitle) · `✦` Summarise chapters · TOC · `Aa` reading settings.
+- Bottom: `Full text | ✦ Briefs` segmented control (shown once any brief exists) · `Chapter 3 · page 4 of 18 · 27 %` + thin progress line. No extra chevrons.
 - `Aa` sheet: theme (Paper / Sepia / Night), font, size, line height, margins, justification, hyphenation, page turn style.
 - TOC drawer: chapter list (title, page start, brief-ready ✓), current highlighted.
 - ⋯ menu: *View original page*, *Book details* (source, pages, tokens used, cost), *Re-convert*, *Remove book*.
@@ -603,74 +592,72 @@ Section "brief-003" (title = original chapter title):
 
 `public/demo/` ships a public-domain book (*The Art of War*, plus a short preface) as **pre-converted `BookDoc` JSON with assets and pre-baked `ChapterBrief` JSON**. On first successful onboarding (or seeding on empty shelf) the app copies it into IndexedDB with `source: 'demo'`. It makes the flip + summary toggle instantly explorable without spending tokens.
 
-### 6.7 Tap-to-translate — English → မြန်မာ (paragraph on-demand, draft beta)
+### 6.7 Word dictionary — long-press English → မြန်မာ (built-in + optional DeepSeek fallback)
 
-One toggle pill in the reader top bar turns on **Burmese mode** for the open book. While the mode is on, tapping any text block (paragraph, heading, list item, quote, brief block) translates that block only and shows the Burmese translation **inline below the original** as a bilingual card.
+A reading aid for single words, not paragraph translation. The reader long-presses a word (~420 ms): the word is highlighted in place and a small card opens above it (or below when near the top edge) with the headword, part of speech and up to three Burmese senses. Page layout never changes and the reader chrome keeps its four buttons.
 
 ```
-Tap EN→မြန်မာ pill (aria-pressed) ──► mode ON
-   · hint pill fades in: "Tap a paragraph to translate · swipe to turn pages"
-   · blocks with a cached TranslationRecord show their Burmese card immediately (free)
-   · other text blocks get a dotted underline cue (accent 35 %)
-   · tap zones switch to block taps; flips via drag + bottom-bar chevrons
-Tap an untranslated block
-   · state loading → inline card under the source block with shimmer lines + spinner
-   · one DeepSeek call (that block's text only) → Zod → checks → cache write
-   · state shown → card displays + caption "✦ AI draft · cached"
-Tap a shown card → state hidden (collapsed, session-only)
-Tap the source block again → state shown instantly from cache ($0)
-Tap the pill again → mode OFF (all cards disappear, normal tap zones return)
+Long-press a word (~420 ms, still pointer)
+   · word highlight = accent tint + 1 px accent ring at the Range rect
+   · card shows shimmer lines while en-my.json loads (first lookup only)
+   · built-in hit  → headword, POS chip, 1–3 Burmese senses; base-form hint "→ life" when inflected
+   · built-in miss → "Not in the built-in dictionary." + [✦ Translate with DeepSeek] (never automatic)
+        tap button → skeleton → base word, POS, 1–3 meanings · note "DeepSeek · AI draft" (+ "· cached")
+        error      → message from the shared taxonomy + [Retry]; nothing cached
+Move > 8 px before it fires → timer cancelled, the gesture becomes a normal page drag/flip
+Release after it fires       → swallowed (no tap / page turn)
+Close: × button · press outside · Esc · page turn · view switch · opening a sheet
 ```
 
-**Display card**
+**Hit testing (`dictionary/hitTest.ts`)**
 
-- Inserted directly below its source block, 8–10 px gap; `--accent-soft` background, 12 px radius, 2 px `--accent` left rule, padding 10 px 12 px 8 px.
-- Burmese text: `lang="my"`, `font-family: 'Noto Sans Myanmar', Literata, serif`, `font-size: 0.95em`, `line-height: 1.95`, left-aligned, no hyphenation, no drop caps.
-- Caption: `✦ AI draft · cached` — 11 px `--ink-muted`. Every translation is visibly labelled as unreviewed AI output.
-- Loading card: same geometry with three shimmer bars + small spinner; no re-pagination happens until the text arrives.
-- Error card: `⚠ Couldn't translate` + `Retry` chip → re-calls once.
-- Offline: tapping shows the toast *"Translating needs a connection"* and makes no request.
+- Resolve the text node and offset under the viewport point with `document.caretPositionFromPoint` (Firefox / newer Chromium) and fall back to `document.caretRangeFromPoint` (Chromium / WebKit). Reject anything outside the page column, inside a button/link, or on non-Latin text.
+- Expand to a Latin-script word with `/\p{Script=Latin}[\p{Script=Latin}'’-]*/gu` (covers names like `Tzŭ` and contractions like `one’s`), measure it with a `Range` for the highlight rect, and capture the surrounding sentence (≤ 320 chars) as context for the AI fallback.
+- The card is placed from that rect with `position: fixed`, clamped to the viewport (12 px side margins, 64 px top clearance for the header) and centred on the word; `useLayoutEffect` re-measures whenever the phase changes.
 
-**Pagination impact (inline mode)**
+**Built-in dictionary (`dictionary/dictionary.ts`, `public/dictionary/en-my.json`)**
 
-- A successful translation inserts blocks → the paginator re-measures the current section and **restores the reading anchor** (the tapped block's id and its top offset stay put, so the paragraph doesn't jump). Page count and progress update; the section's page-map cache entry is invalidated. Collapsing reverses it.
-- The same behaviour applies in the `Briefs` view because brief content is also `Block[]`.
+- Data: Ornagai V2 English–Myanmar dictionary sample database (MIT © 2010 Htain Lin Shwe) → **23,005 headwords / 27,081 senses**, median gloss ≈ 18 chars. Attribution and change list ship in `public/dictionary/LICENSE.txt`.
+- Build-time transform (`scripts/build-dictionary.mjs`, devDependency `rabbit-node`): parse `dblist` rows from the SQL dump → keep single-word English headwords → Zawgyi → Unicode conversion → tidy spaces around Myanmar combining marks → cap at 170 chars → keep base-form rows before inflected rows, at most 3 senses → sorted UTF-8 JSON (≈ 2.9 MB, one JSON object, `O(1)` lookup).
+- Runtime: fetched once from `${BASE_URL}dictionary/en-my.json` on first lookup (cached in memory; precached by the service worker so it works offline). On *Art of War* the exact-headword lookup covers ≈ 93 % of word tokens.
+- Fallback order for a tapped word (`lookupWord`): exact headword → irregular map (`taken → take`, `children → child`, `went → go`, `better → good`, …) → possessive `'s` → spelling variants (`harbour ↔ harbor`, `realise ↔ realize`) → plurals / `-ed` / `-ing` / `-ly` / comparatives (`deliberations → deliberation`). The card shows the tapped word with `→ matched` when a fallback hit.
+- No network call is ever made for a built-in hit.
 
-**Request (`deepseek-flash`, prompt `translate-my@1`)**
+**Popover display (`reader/DictionaryPopover.tsx`)**
+
+- `--surface` card, 1 px `--rule` border, 2 px `--accent` left rule, 14 px radius, `--shadow-lg`, 320 px max width, 12 px/14 px padding + 32 px close button; `z-index: 30` above the outside-press layer (z 15) and header/footer (z 20).
+- Headword in Literata 600, 19 px; POS as a small `--accent-soft` chip; definitions in Noto Sans Myanmar, 15 px, line-height 1.95 (`--lh-myanmar`), `lang="my"`, no hyphenation; the senses list scrolls at `min(44dvh, 280px)` so three long glosses cannot overflow the screen.
+- Reading themes drive all colours (Paper / Sepia / Night). Highlight = `color-mix(accent 22%, transparent)` + 1 px accent ring; no layout boxes are inserted into the text.
+- Miss state: muted line + primary small button `✦ Translate with DeepSeek`. AI results carry an 11 px note `DeepSeek · AI draft`, plus `· cached` when served from IndexedDB. Errors reuse `describeAiError()` and offer `Retry`.
+- Demo mode (`VITE_AI_MODE=mock`): the DeepSeek button returns a labelled local sample after ~480 ms, makes no request and is not cached.
+
+**DeepSeek fallback (`dictionary/aiWord.ts`, `deepseek-flash`)**
 
 ```jsonc
 POST https://api.deepseek.com/chat/completions
 {
   "model": "deepseek-flash",
   "thinking": { "type": "disabled" },
-  "temperature": 0.2,
-  "max_tokens": 2048,                       // clamp(sourceChars × 3, 512, 4096)
+  "temperature": 0.1,
+  "max_tokens": 220,
   "response_format": { "type": "json_object" },
   "messages": [
-    { "role": "system", "content": "<EN→MY translator prompt: includes the word 'json' + example>" },
-    { "role": "user",   "content": "<the single block's text>" }
+    { "role": "system", "content": "You are a concise English-to-Burmese dictionary. … return one json object with word, pos, meanings (1–3 short Burmese meanings in Unicode Myanmar script, best fit for the sentence first) …" },
+    { "role": "user",   "content": "Word: \"small\"\nSentence: \"Earth comprises distances, great and small; danger and security; …\"" }
   ]
 }
 ```
 
-**Validation (`translate/checks.ts`)**
+- Response: `{ word, pos, meanings[] }`; `parseJsonObject` → enforce 1–3 non-empty meanings, sanitise POS (≤ 12 chars), fall back to the tapped word; zero meanings → `bad_response` error ("DeepSeek returned no meanings for this word. Try again.").
+- Cache: IndexedDB `dictionary`, key `ai:<lowercased word>`. Checked after a built-in miss, so a previously looked-up word opens instantly with `· cached` and never calls DeepSeek again. Failures are not cached.
+- Cost: ~40–80 input tokens + ≤ 220 output tokens per lookup — a tiny fraction of a cent, spent only when the reader explicitly taps the button.
+- Errors reuse the shared taxonomy in `ai/chat.ts` / `ai/deepseek.ts`: 401 → "That key isn't valid…", 402 → "This key has no remaining balance…", 429 → rate-limit message, 5xx → "DeepSeek is having trouble…", plus their own network / timeout / bad-json messages, each with `Retry`.
 
-| Check | Rule |
-|-------|------|
-| Schema | Zod `{ translation: string }`, non-empty |
-| Myanmar-script ratio | ≥ 85 % of letters in the Myanmar Unicode block (Latin allowed for names/numbers) |
-| Length sanity | 0.8×–3.0× the source character count (flags truncation/expansion) |
-| Failure | one retry; still failing → `error` state with Retry chip; nothing cached |
+**Quality & privacy stance**
 
-**Cache & cost**
-
-- Key: `sha256(normalise(sourceText)) + ':my:' + model + ':' + promptVersion` → `TranslationRecord` in `translations` store. Identical paragraphs anywhere are never re-charged; changing prompt/model version naturally invalidates.
-- Per tap: ~80–400 input tokens + ~150–900 output tokens → roughly **$0.0002–$0.0008**; a whole book tapped paragraph-by-paragraph ≈ **$0.20–$0.50**. No upfront spend, no estimate sheet — the mode hint carries one line: *"Each paragraph costs a fraction of a cent; translated paragraphs are cached."*
-
-**Quality stance**
-
-- No human reviewer in the loop: the feature ships as a **draft beta** with automated checks only. Optional LLM back-translation judge exists as a regression signal in `evals/translate.eval.ts`, not as a release gate.
-- Prompt rules: natural modern literary Burmese, Unicode Myanmar script (never Zawgyi), preserve numbers / dates / URLs / proper names (transliterate only when common), no commentary, no extra notes.
+- Built-in glosses are reference data from a 2010-era dictionary: terse, occasionally dated, converted from Zawgyi at build time; the source and changes are documented.
+- DeepSeek lookups are labelled AI drafts and receive only the single word + its sentence — never the page, chapter or book.
+- No persistent dictionary mode, no automatic AI calls, no saved-word list in this milestone.
 
 ---
 
@@ -694,7 +681,7 @@ balance(): Promise<{ available: boolean; balanceUsd?: number; currency?: string 
 - **Base URL:** default `https://api.deepseek.com`; requests go to `${baseUrl}/chat/completions` and `${baseUrl}/user/balance`.
 - **Request body:** `{ model, messages, thinking: { type }, temperature, max_tokens, response_format? }` (`thinking` is a top-level field in the OpenAI-format body — `extra_body` in the official SDK).
 - **Streaming:** not used in MVP (one-shot JSON responses); summaries render when a chapter completes.
-- **Timeouts:** conversion 90 s, summary 120 s, translation 45 s, balance 10 s (AbortController).
+- **Timeouts:** conversion 90 s, summary 120 s, word lookup 30 s, balance 10 s (AbortController).
 - **Retry policy:** 429 / 5xx / network → up to 3 attempts, exponential backoff 1 s → 2 s → 4 s + jitter, honour `Retry-After` if present. 4xx (401/400/422) → no retry.
 - **Error taxonomy → UX messages:** `401 invalid_key`, `402 insufficient_balance`, `429 rate_limited`, `5xx provider_down`, `timeout`, `network_offline`, `cors_or_base_url`, `bad_json` (blank or unparseable), `schema_invalid`, `refused`.
 - **Token accounting:** accumulate `usage` per request into job / brief records; `usage.ts` converts to cost using the pricing table + current peak window.
@@ -707,7 +694,7 @@ balance(): Promise<{ available: boolean; balanceUsd?: number; currency?: string 
 **Manifest & shell**
 
 - `display: standalone`, `orientation: portrait-primary` (rotation still works), `theme_color` follows the active theme.
-- Precache: app shell, UI/reading fonts, pdf.js worker/cmaps/wasm, icons, demo book. **Noto Sans Myanmar** is runtime-cached on first use of translate mode. **Never cache** DeepSeek POSTs; network-only for API.
+- Precache: app shell, UI/reading fonts (incl. Noto Sans Myanmar), pdf.js worker/chunks, icons, demo book, and the built-in dictionary JSON (`public/dictionary/en-my.json`, ≈ 2.9 MB, lazy-fetched on first lookup and precached so lookups work offline). **Never cache** DeepSeek POSTs; network-only for API.
 - `start_url`/`scope` derived from `BASE_URL`; `navigateFallback` for the single-page shell.
 - iOS: `viewport-fit=cover`, safe-area insets in the reader chrome, `apple-mobile-web-app-capable`, `apple-touch-icon`.
 - `overscroll-behavior: none` on the reader stage; `touch-action: none` on the page stage during flips.
@@ -749,11 +736,11 @@ balance(): Promise<{ available: boolean; balanceUsd?: number; currency?: string 
 
 **Semantic:** success `#2E7D5B` / `#4FB58A` (Night) · warning `#A86A1F` / `#D9A04C` · error `#B3261E` / `#F0736A` · info `#3B7C8C` / `#6FB3C2`.
 
-- **Type:** UI Inter (system fallback); reading **Literata** default, Source Serif 4 + Inter alternates; **Burmese** Noto Sans Myanmar (self-hosted, loaded lazily with translate mode). UI scale `12/13/15/17/20/25/31/39`; reader sliders size 15–28 px (default 18), line-height 1.3–1.9 (default 1.6), margins 16–48 px (24), measure ≤ 36 em. Burmese blocks: `--font-myanmar`, `--lh-myanmar: 1.95`, no hyphenation / justification / drop caps.
+- **Type:** UI Inter (system fallback); reading **Literata** default, Source Serif 4 + Inter alternates; **Burmese** Noto Sans Myanmar (self-hosted variable font, bundled). UI scale `12/13/15/17/20/25/31/39`; reader sliders size 15–28 px (default 18), line-height 1.3–1.9 (default 1.6), margins 16–48 px (24), measure ≤ 36 em. Burmese glosses: `--font-myanmar`, `--lh-myanmar: 1.95`, no hyphenation / justification / drop caps.
 - **Radius:** `4 / 8 / 12 / 16 / 24 / full`. **Spacing:** 8 pt grid `4…96`. **Shadows:** cool-tinted `--shadow-color`; `shadow-cover`, `shadow-sheet`, hairline bars; the reader stage has no shadow except flip fold/gutter gradients.
 - **Motion:** chrome fades 250 ms; sheets slide 300 ms `cubic-bezier(.22,.61,.36,1)`; flip follows the finger (`flip-complete 260 ms`); `prefers-reduced-motion` respected everywhere.
-- **Iconography:** minimal line icons; `✦` denotes AI actions; translated drafts carry the `AI draft` caption.
-- **Component inventory & live samples:** `design-system/design-preview.html` (Brand, Foundations, Type, Rhythm, Components, Screens, Sheets, Brief page, Burmese translation).
+- **Iconography:** minimal line icons; `✦` denotes AI actions; DeepSeek dictionary entries carry the `DeepSeek · AI draft` note.
+- **Component inventory & live samples:** `design-system/design-preview.html` (Brand, Foundations, Type, Rhythm, Components, Screens, Sheets, Brief page, word dictionary card).
 
 ---
 
@@ -763,7 +750,7 @@ balance(): Promise<{ available: boolean; balanceUsd?: number; currency?: string 
 |-----------|-------------|
 | Books, converted docs, summaries, progress stay on the device | IndexedDB/localStorage only; no fetch except DeepSeek; CSP `connect-src 'self' https://api.deepseek.com` |
 | Key goes nowhere except DeepSeek | Same CSP + no logging + only read to build `Authorization` header |
-| PDF pages/text are sent to DeepSeek for conversion (PDF only), summary (on tap) and translation (only the tapped paragraph) | Explicit estimate sheet + copy in UI; conversion, summary and single-paragraph translation are the only outgoing payloads |
+| PDF pages/text are sent to DeepSeek for conversion (PDF only) and summary (on tap); a missing word sends only that word + its sentence when the reader taps Translate with DeepSeek | Explicit estimate sheet + copy in UI; conversion, summary and the explicit word fallback are the only outgoing payloads; built-in dictionary lookups never touch the network |
 | No tracking | No analytics or third-party scripts; self-hosted fonts |
 | Untrusted HTML never rendered raw | DOMPurify allowlist on model HTML and EPUB XHTML; reader renders React elements from `Block[]` |
 | Repo contains only public-domain demo content | Demo book + pre-computed briefs committed as JSON |
@@ -800,17 +787,17 @@ Run with `DEEPSEEK_API_KEY=... npx tsx evals/<script>.ts`; results committed to 
 
 Golden books: public-domain texts (e.g. *The Yellow Wallpaper*, *The Art of War*, *The Metamorphosis*) with hand-written reference briefs.
 
-**Translation eval (`evals/translate.eval.ts`) — draft beta, automated only, no human gate**
+**Word-lookup fallback eval (planned, `evals/dictionary.eval.ts`) — automated only**
 
 | Metric | Method |
 |--------|--------|
-| JSON validity | % of tapped blocks returning valid `{ translation }` on first pass / after retry |
+| JSON validity | % of fallback lookups returning `{ word, pos, meanings }` on first pass / after retry |
 | Myanmar-script ratio | share of letters in the Myanmar Unicode block (pass ≥ 85 %) |
-| Length ratio | translation chars / source chars (flag < 0.8 or > 3.0) |
-| Leftover-English ratio | English words left untranslated (names/numbers excluded) |
-| Back-translation sanity (optional) | LLM translates Burmese back to English → similarity vs source (regression signal only) |
-| Cost & latency | tokens per block, $ per 100 paragraphs, ms per block |
-| Fixtures | ~12 paragraphs from public-domain books across dialogue, description, lists and a heading |
+| Meaning count & length | 1–3 non-empty meanings, each a short gloss (flag > 60 chars) |
+| Base-form accuracy | returned `word` matches the expected lemma for a fixture of inflected / rare words |
+| Back-translation sanity (optional) | LLM translates the Burmese glosses back to English → similarity vs the word's dictionary sense |
+| Cost & latency | tokens and ms per lookup, $ per 100 lookups |
+| Fixtures | ~30 missing / uncommon words in sentence context, including names and archaic spellings |
 
 ---
 
@@ -826,10 +813,10 @@ Golden books: public-domain texts (e.g. *The Yellow Wallpaper*, *The Art of War*
 | 6 | **PageFlip engine** (drag-follow, spring, shadows, backward, chapter boundaries) + page-turn setting + chapter openers | Smooth flip on a mid-range phone; reduced-motion falls back |
 | 7 | Summariser: key sheet/estimate (in-reader), per-chapter queue, Zod + repair, quote grounding, cache/resume | Whole demo book summarised; reload → cached, $0 |
 | 8 | Summary edition (`briefDoc`), `Full ⟷ Summaries` toggle, jump-to-chapter, brief cover, pre-baked demo briefs | Demo book toggles both ways with no API calls |
-| 9 | **Burmese engine:** `translate-my@1` prompt/schema, `translateBlock()` with cache + checks, Noto Sans Myanmar font, top-bar `EN→မြန်မာ` toggle pill | One tapped paragraph returns a validated Burmese draft and is cached; retry works |
-| 10 | **Burmese UI:** inline translation card (loading/shown/hidden/error + retry), mode hint pill, mode tap behaviour + bottom-bar prev/next chevrons, pagination anchor restore, mini translation eval | Tap paragraph → Burmese card appears inline without jumping; reload + mode ON shows it from cache, $0 |
+| 9 | **Word dictionary:** Ornagai V2 build script (Zawgyi → Unicode), lazy-loaded JSON + SW precache, caret hit-test, long-press detection, inflection fallbacks, popover card | Long-press any word in Full text and Briefs → Burmese gloss with highlight, no reflow, normal tap/drag/keyboard unchanged |
+| 10 | **DeepSeek word fallback:** optional one-tap lookup with sentence context, JSON validation, IndexedDB cache, error + retry, demo-mode sample, mini dictionary eval | Missing word → Translate with DeepSeek → labelled result cached across reloads; Retry recovers from a provider error |
 | 11 | Evals: conversion + summary scripts, run fixtures, iterate prompts, results tables | `evals/results/` filled; prompts bumped if needed |
-| 12–13 | Real-phone beta fixes, README + diagrams, build-log post; stretch: EPUB export, highlights, book-level brief | 5 testers complete onboarding → convert → flip → summarise → tap-translate |
+| 12–13 | Real-phone beta fixes, README + diagrams, build-log post; stretch: EPUB export, highlights, book-level brief | 5 testers complete onboarding → convert → flip → summarise → look up a word |
 
 ---
 
@@ -846,11 +833,14 @@ Golden books: public-domain texts (e.g. *The Yellow Wallpaper*, *The Art of War*
 | Hard gate + prepaid DeepSeek account blocks first-time friends | Known trade-off | Clear gate copy, link to platform, balance shown, demo book ready right after entry |
 | iOS PWA storage eviction | Medium | `storage.persist()`, storage meter, originals droppable, export stretch |
 | Pagination edge cases (wide tables, images, footnotes) | Medium | CSS guards (`break-inside`, `orphans/widows`), max-width images, fixture tests |
-| Burmese AI-draft translation quality below comfortable reading (no human checker) | High | Labelled "AI draft — not reviewed"; original always visible one line above; per-block retry; automated script/length checks; prompt iteration via eval |
-| Inserted Burmese card shifts pagination / loses reading position | Medium | Re-measure section + restore anchor (blockId + top offset); no reflow during loading/error; collapse reverses cleanly |
-| Myanmar script renders poorly (stacked glyphs, line breaks) | Medium | Self-hosted Noto Sans Myanmar, `lang="my"`, line-height 1.95, no hyphen/justify/drop caps; test iOS Safari + Android Chrome |
-| Burmese token expansion causes truncation / cost creep | Low–Med | `max_tokens = clamp(chars×3, 512, 4096)`, length-ratio check, per-paragraph cache, cost per tap shown in the hint line |
-| Translate mode scope creeps into whole-book edition / briefs / UI | Medium | Non-goals in §1; per-paragraph only until the feature proves useful |
+| Built-in dictionary misses inflected or uncommon words (~5–10 % of tokens) | Medium | Irregular + suffix + spelling-variant fallbacks show the matched base form; missing words offer the optional DeepSeek lookup; coverage quantified against demo text |
+| Dictionary data licence / attribution | Low | Ornagai V2 is MIT; copyright + licence text shipped in `public/dictionary/LICENSE.txt`; build script committed; data reduced to short glosses |
+| Zawgyi → Unicode conversion artifacts or stray spaces | Medium | One-time build-time conversion with rabbit-node, regex cleanup around combining marks, verified in Noto Sans Myanmar in the popover |
+| 2010-era glosses feel terse or dated | Medium | Popover is a quick gloss, not a scholarly dictionary; source and changes documented; AI fallback only on request |
+| Long-press triggers accidentally during slow drags / page flips, or the release click closes the card | Medium | > 8 px movement cancels the timer; release after firing is swallowed; outside-press layer closes on `pointerdown`, so the synthetic click after release cannot dismiss the card |
+| 2.9 MB dictionary JSON inflates the precache | Low | Single lazy fetch on first lookup, plain-object O(1) lookup, precached for offline use, within the 4 MB per-file precache limit |
+| AI word gloss quality (no human reviewer) | Low–Med | Labelled "DeepSeek · AI draft"; sentence context sent; cached per word; only runs on an explicit tap; automated eval planned |
+| Myanmar script renders poorly (stacked glyphs, line breaks) | Medium | Self-hosted Noto Sans Myanmar, `lang="my"`, line-height 1.95, no hyphenation; test iOS Safari + Android Chrome |
 
 ---
 
@@ -863,7 +853,7 @@ Golden books: public-domain texts (e.g. *The Yellow Wallpaper*, *The Art of War*
 - Re-convert single section with 2 crops / re-run failed pages from Book details.
 - TTS read-aloud (Web Speech API), auto-night theme, two-page spread on tablets.
 - Local deterministic conversion as an optional zero-cost mode for clean text PDFs.
-- Translation upgrades (only after tap-to-translate proves useful): whole-book Burmese edition + progress slot, translated chapter briefs, per-book glossary, selection-level translation, other target languages, Zawgyi detection/conversion.
+- Dictionary upgrades: saved words / lookup history, pronunciation and example sentences, frequency-ranked common-word ordering, phrase / idiom and selection lookup, other target languages, Zawgyi input detection.
 
 ---
 
@@ -927,27 +917,22 @@ Chapter: {sectionTitle}
 
 Normalise both strings (Unicode NFKC, collapse whitespace, case-fold, strip smart-quote differences); the brief's quote is kept only if it is a substring of the block with the claimed `blockId` (or any block in the section when the id is missing — then the id is corrected). Otherwise `quote = null`.
 
-### 15.4 Paragraph → Burmese (`translate-my@1`)
+### 15.4 Word → Burmese fallback (`dictionary/aiWord.ts`)
 
 **System**
 
 ```text
-You are a professional literary translator working from English into Burmese (မြန်မာ). You receive one paragraph (or heading) from a book and return a single json object. Output only json.
-
-Rules:
-- Translate into natural, modern literary Burmese using Unicode Myanmar script. Never use Zawgyi or Latin transliteration for Burmese words.
-- Translate the whole meaning faithfully; do not add, omit, explain or summarise.
-- Keep numbers, dates, measurements, URLs and e-mail addresses unchanged.
-- Personal and place names: keep the familiar Latin form if it is commonly used in Burmese writing; otherwise transliterate into Burmese.
-- Preserve the paragraph's tone and punctuation as far as Burmese allows. Headings stay headings.
-- If the input is only a number, a URL or a symbol, return it unchanged.
-
-Example json output:
-{"translation":"စစ်ပညာသည် နိုင်ငံတော်အတွက် အလွန်အရေးကြီးသည်။"}
+You are a concise English-to-Burmese dictionary. You receive one English word and the sentence it appears in. Return one json object with:
+- word: the base form of the word
+- pos: one short part-of-speech tag such as n, v, adj or adv
+- meanings: 1 to 3 short Burmese meanings as separate strings, written in Unicode Myanmar script (never Zawgyi), with the meaning that best fits the sentence first
+Output only json.
+Example: {"word":"light","pos":"n","meanings":["အလင်း","မီး"]}
 ```
 
-**User (text part)**
+**User**
 
 ```text
-{block text}
+Word: "{word}"
+Sentence: "{sentence}"
 ```

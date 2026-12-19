@@ -387,6 +387,8 @@
     -webkit-hyphens: auto;
     column-fill: auto;
     will-change: transform;
+    /* Long-press opens the dictionary, so suppress the native callout / selection UI */
+    -webkit-touch-callout: none;
   }
   .reader-columns p {
     margin: 0 0 .82em;
@@ -493,6 +495,155 @@
     width: 26px;
     pointer-events: none;
     background: linear-gradient(to left, rgba(0, 0, 0, .12), transparent);
+  }
+
+  /* ---------------- Word dictionary (long-press a word) ---------------- */
+  .dict-highlight {
+    position: fixed;
+    z-index: 16;
+    pointer-events: none;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  .dict-popover {
+    position: fixed;
+    z-index: 30;
+    padding: 12px 42px 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 2px solid var(--accent);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    color: var(--ink);
+    text-align: left;
+    touch-action: manipulation;
+    animation: dict-in 160ms var(--ease);
+  }
+  @keyframes dict-in {
+    from { opacity: 0; transform: translateY(4px) scale(.985); }
+    to { opacity: 1; transform: none; }
+  }
+  .dict-close {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+  }
+  .dict-close:hover { background: var(--surface-2); color: var(--ink); }
+  .dict-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dict-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 4px;
+    padding-right: 4px;
+  }
+  .dict-headword {
+    font-family: var(--font-reading);
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -.01em;
+    color: var(--ink);
+  }
+  .dict-base {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+  .dict-senses {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    max-height: min(44dvh, 280px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px 2px 0 0;
+  }
+  .dict-sense {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .dict-pos {
+    flex: 0 0 auto;
+    margin-top: 6px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 14px;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .dict-def {
+    margin: 0;
+    font-family: var(--font-myanmar);
+    font-size: 15px;
+    line-height: var(--lh-myanmar);
+    letter-spacing: 0;
+    hyphens: none;
+    -webkit-hyphens: none;
+    color: var(--ink);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .dict-note {
+    margin: 8px 0 0;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--ink-muted);
+  }
+  .dict-miss-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding-bottom: 2px;
+  }
+  .dict-miss {
+    margin: 0;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--ink-muted);
+  }
+  .dict-ai-btn { align-self: flex-start; max-width: 100%; }
+  .dict-skel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 6px 0 2px;
+  }
+  .dict-skel i {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--accent) 16%, var(--bg)) 25%,
+      color-mix(in srgb, var(--accent) 5%, var(--bg)) 37%,
+      color-mix(in srgb, var(--accent) 16%, var(--bg)) 63%
+    );
+    background-size: 400% 100%;
+    animation: dict-shimmer 1.4s ease infinite;
+  }
+  @keyframes dict-shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: 0 0; }
   }
 
   /* ---------------- Range slider (Aa sheet) ---------------- */

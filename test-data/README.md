@@ -29,7 +29,7 @@
 2. Shelf → **Add a book** → choose `lantern-keeper-10-pages.pdf`
 3. The confirm sheet should show **Pages 10** and **Chapters 4 from the PDF outline**
 4. **Convert with DeepSeek** → watch the progress card → open **The Lantern Keeper** on the shelf
-5. Try the flips, the `EN→မြန်မာ` translation pill, and ✦ **Summarise** → **Full text | Briefs**
+5. Try the flips, long-press a word for the English → Burmese dictionary, and ✦ **Summarise** → **Full text | Briefs**
 
 ## Regenerating
 

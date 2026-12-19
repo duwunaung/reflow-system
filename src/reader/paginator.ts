@@ -39,7 +39,7 @@ function buildBlockElement(block: Block): HTMLElement {
  * font). CSS multi-column with a fixed height produces overflow columns; `scrollWidth`
  * therefore equals `pages * width + (pages - 1) * gap`.
  *
- * Translations are an overlay and never enter this flow, so page counts are unaffected by them.
+ * The dictionary card is an overlay and never enters this flow, so page counts are unaffected by it.
  */
 export function measureSectionPages(
   section: Section,

@@ -10,7 +10,12 @@ import {
 } from 'react'
 import { THEMES, THEME_META, type ThemeName } from '../config'
 import type { BookDoc } from '../book/types'
+import { describeAiError } from '../ai/deepseek'
 import { loadBookProgress, saveBookProgress } from '../library/progress'
+import { getCachedAiWord, lookupWordWithAI } from '../dictionary/aiWord'
+import { loadDictionary, lookupWord, type DictionaryData } from '../dictionary/dictionary'
+import { wordAtPoint, type WordHit } from '../dictionary/hitTest'
+import { DictionaryPopover, type DictState } from './DictionaryPopover'
 import { COLUMN_GAP, measureSectionPages } from './paginator'
 import {
   FONT_LABELS,
@@ -525,6 +530,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const [view, setView] = useState<'full' | 'brief'>('full')
   const [sumStatus, setSumStatus] = useState<Record<string, 'queued' | 'running' | 'error'>>({})
   const [summing, setSumming] = useState(false)
+  const [dict, setDict] = useState<DictState | null>(null)
 
   const boxRef = useRef<HTMLDivElement>(null)
   const leafRef = useRef<HTMLDivElement>(null)
@@ -543,6 +549,10 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const viewRef = useRef(view)
   viewRef.current = view
   const sumCancelRef = useRef(false)
+  const dictRef = useRef<DictState | null>(null)
+  dictRef.current = dict
+  const lookupSeqRef = useRef(0)
+  const longPressRef = useRef<{ timer: number; fired: boolean; pointerId: number } | null>(null)
   const dragRef = useRef<{
     pointerId: number
     startX: number
@@ -644,6 +654,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   useEffect(
     () => () => {
       sumCancelRef.current = true
+      if (longPressRef.current) window.clearTimeout(longPressRef.current.timer)
     },
     [],
   )
@@ -695,14 +706,75 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     sumCancelRef.current = true
   }, [])
 
+  // ---- Word dictionary: long-press a word → built-in lookup (+ optional DeepSeek fallback) ----
+  const closeDict = useCallback(() => {
+    lookupSeqRef.current += 1
+    setDict(null)
+  }, [])
+
+  const resolveWordHit = useCallback(async (hit: WordHit) => {
+    const seq = ++lookupSeqRef.current
+    const base = { rawWord: hit.rawWord, word: hit.word, anchor: hit.rect, sentence: hit.sentence }
+    setDict({ ...base, phase: 'loading' })
+    let dictionaryData: DictionaryData | null = null
+    try {
+      dictionaryData = await loadDictionary()
+    } catch {
+      dictionaryData = null
+    }
+    if (lookupSeqRef.current !== seq) return
+    const match = dictionaryData ? lookupWord(hit.word, dictionaryData) : null
+    if (match) {
+      setDict({ ...base, phase: 'found', matched: match.matched, senses: match.senses })
+      return
+    }
+    const cached = await getCachedAiWord(hit.word)
+    if (lookupSeqRef.current !== seq) return
+    if (cached) {
+      setDict({ ...base, phase: 'ai-found', entry: cached, cached: true })
+      return
+    }
+    setDict({ ...base, phase: 'miss' })
+  }, [])
+
+  const askAiForWord = useCallback(async () => {
+    const current = dictRef.current
+    if (!current || current.phase === 'ai-loading') return
+    const base = { rawWord: current.rawWord, word: current.word, anchor: current.anchor, sentence: current.sentence }
+    const seq = lookupSeqRef.current
+    setDict({ ...base, phase: 'ai-loading' })
+    try {
+      const result = await lookupWordWithAI(current.word, current.sentence, { apiKey })
+      if (lookupSeqRef.current !== seq) return
+      setDict({
+        ...base,
+        phase: 'ai-found',
+        entry: { word: result.word, pos: result.pos, meanings: result.meanings, demo: result.demo },
+        cached: result.cached,
+      })
+    } catch (error) {
+      if (lookupSeqRef.current !== seq) return
+      setDict({ ...base, phase: 'ai-error', message: describeAiError(error) })
+    }
+  }, [apiKey])
+
+  function wordLookupAt(clientX: number, clientY: number) {
+    const boxEl = boxRef.current
+    if (!boxEl || dictRef.current) return
+    const hit = wordAtPoint(clientX, clientY, boxEl)
+    if (!hit) return
+    void resolveWordHit(hit)
+  }
+
   const switchView = useCallback((next: 'full' | 'brief') => {
     if (turnRef.current || next === viewRef.current) return
     viewRef.current = next
     pageRef.current = 0
     setPage(0)
+    closeDict()
     setView(next)
     setSheet(null)
-  }, [])
+  }, [closeDict])
 
   // ---- navigation ------------------------------------------------------------
   const describeNext = useCallback((): Target | null => {
@@ -735,6 +807,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const goTo = useCallback(
     (dir: TurnDir) => {
       if (turnRef.current) return
+      if (dictRef.current) closeDict()
       const target = dir === 'next' ? describeNext() : describePrev()
       if (!target) return
       if (effectiveTurnStyle === 'instant') {
@@ -743,7 +816,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
       }
       setTurn({ dir, target, auto: true })
     },
-    [describeNext, describePrev, effectiveTurnStyle, commitTarget],
+    [describeNext, describePrev, effectiveTurnStyle, commitTarget, closeDict],
   )
 
   // ---- toast auto-hide ---------------------------------------------------------
@@ -852,6 +925,21 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     } catch {
       // pointer capture is best-effort
     }
+
+    // Long-press a word (≈0.4 s) opens the dictionary card; moving cancels it and turns the page instead.
+    const pointerId = event.pointerId
+    const startX = event.clientX
+    const startY = event.clientY
+    if (longPressRef.current) window.clearTimeout(longPressRef.current.timer)
+    const longPress = { timer: 0, fired: false, pointerId }
+    longPress.timer = window.setTimeout(() => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== pointerId || drag.locked) return
+      longPress.fired = true
+      drag.locked = true
+      wordLookupAt(startX, startY)
+    }, 420)
+    longPressRef.current = longPress
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -859,6 +947,10 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     if (!drag || drag.pointerId !== event.pointerId) return
     const dx = event.clientX - drag.startX
     const dy = event.clientY - drag.startY
+    if (longPressRef.current && !longPressRef.current.fired && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      window.clearTimeout(longPressRef.current.timer)
+      longPressRef.current.timer = 0
+    }
     if (!drag.locked) {
       if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
         drag.locked = true
@@ -891,6 +983,12 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     } catch {
       // ignore
     }
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current.timer)
+      const fired = longPressRef.current.fired
+      longPressRef.current = null
+      if (fired) return
+    }
     const dx = event.clientX - drag.startX
     const dy = event.clientY - drag.startY
     const dt = Math.max(1, performance.now() - drag.startT)
@@ -907,6 +1005,10 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   }
 
   function onPointerCancel(event: ReactPointerEvent<HTMLDivElement>) {
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current.timer)
+      longPressRef.current = null
+    }
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
     dragRef.current = null
@@ -925,11 +1027,15 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (dictRef.current) {
+          closeDict()
+          return
+        }
         if (sheet) setSheet(null)
         else onClose()
         return
       }
-      if (sheet) return
+      if (sheet || dictRef.current) return
       if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
         event.preventDefault()
         goTo('next')
@@ -940,7 +1046,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [sheet, goTo, onClose])
+  }, [sheet, goTo, onClose, closeDict])
 
   // ---- render -------------------------------------------------------------------
   const section = sections[sectionIndex]
@@ -967,6 +1073,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const chromeShown = chromeVisible && !sheet
 
   function openSheet(name: Exclude<SheetName, null>) {
+    if (dictRef.current) closeDict()
     setChromeVisible(true)
     setSheet(name)
   }
@@ -993,6 +1100,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onContextMenu={(event) => event.preventDefault()}
       >
         <div
           ref={boxRef}
@@ -1027,6 +1135,36 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
           )}
         </div>
       </div>
+
+      {/* Word dictionary: highlight the pressed word, close on outside tap, show the card */}
+      {dict && (
+        <>
+          <div
+            className="dict-highlight"
+            aria-hidden="true"
+            style={{
+              left: Math.round(dict.anchor.x - 2),
+              top: Math.round(dict.anchor.y - 1),
+              width: Math.round(dict.anchor.width + 4),
+              height: Math.round(dict.anchor.height + 2),
+            }}
+          />
+          {/* Dismiss on the next press outside the card. Using pointerdown (not click) means the
+              synthetic click that follows the long-press release can never close the card, and
+              the next tap still feels instant. */}
+          <button
+            type="button"
+            aria-label="Close dictionary"
+            tabIndex={-1}
+            className="absolute inset-0 z-[15] cursor-default"
+            onPointerDown={(event) => {
+              if (event.pointerType === 'mouse' && event.button !== 0) return
+              closeDict()
+            }}
+          />
+          <DictionaryPopover state={dict} onClose={closeDict} onAskAi={() => void askAiForWord()} />
+        </>
+      )}
 
       {/* Top chrome */}
       <header
@@ -1099,7 +1237,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         </div>
       </footer>
 
-      {/* Toast (e.g. offline while translating) */}
+      {/* Toast (e.g. summary progress) */}
       {toast && (
         <div
           role="status"

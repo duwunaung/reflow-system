@@ -857,7 +857,7 @@ export function Shelf({
             <h2 className="text-[17px] font-bold tracking-[-0.01em]">Remove this book?</h2>
             <p className="mt-1.5 text-[13px] leading-[19px] text-ink-muted">
               “{deleteTarget.doc.title}” and its chapter briefs will be deleted from this browser.
-              Cached translations stay.
+              Cached AI word lookups stay.
             </p>
             <div className="mt-4 flex gap-2">
               <button type="button" className="btn btn--ghost flex-1" onClick={() => setDeleteTarget(null)}>

@@ -3,12 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Reflow — a private, local-first ebook reader PWA: DeepSeek Vision PDF→reflow, page-flip reader, chapter briefs, tap-to-translate Burmese.",
+  "description": "Reflow — a private, local-first ebook reader PWA: DeepSeek Vision PDF→reflow, page-flip reader, chapter briefs, and a long-press English–Myanmar dictionary.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dict:build": "node scripts/build-dictionary.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -27,6 +28,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "rabbit-node": "^1.0.4",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
