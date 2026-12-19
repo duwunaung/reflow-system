@@ -62,7 +62,8 @@ On GitHub Pages: repo **Settings → Secrets and variables → Actions → Varia
    - Bundled demo book (**The Art of War**, 13 chapters · ~10,400 words) is seeded once; the shelf lists every book with generated cover, source badge, reading progress (percent + chapter)
    - **Add a book** accepts `.pdf` and `.epub`
    - Remove book (× on the cover → confirm sheet) deletes the book, its progress and its briefs; cached translations stay
-   - Balance chip, zero-balance notice, connection card (masked key, balance refresh, endpoint override in real mode, theme switcher, disconnect)
+   - Balance chip + **Settings** icon (sliders) in the header; zero-balance / balance-error notices on the home screen
+   - **Settings is its own screen** (back arrow returns to the library): Connection card (masked key, remember state, balance + refresh, endpoint override in real mode, Demo mode / Key valid badge), theme switcher (Paper / Sepia / Night), Disconnect + privacy note. Nothing about the connection is shown on the home shelf.
 3. **EPUB import (on-device, no AI)** — `fflate` unzip → DRM check (`META-INF/encryption.xml`) → OPF metadata/spine/manifest → `nav.xhtml` / NCX table of contents → XHTML walked into `paragraph / heading / listItem / quote` blocks (text only, never raw HTML) → cover extracted and downscaled. Chapters keep the book's real titles.
 4. **PDF → BookDoc with DeepSeek Vision** (`src/convert/`, lazy-loaded `pdfjs-dist`)
    - Select PDF → confirm sheet shows page count, chapter detection (PDF outline → model chapter hints → automatic ~10-page parts), rough cost/time estimate (`deepseek-flash`, 1,024 image tokens + prompt per page; 3 pages in parallel)
@@ -83,7 +84,7 @@ On GitHub Pages: repo **Settings → Secrets and variables → Actions → Varia
    - Demo mode: deterministic local briefs built from chapter sentences (labelled as demo)
    - Once any brief exists the footer shows **Full text | ✦ Briefs**; the Briefs edition is a real paginated, flippable book (TL;DR, bullets, pull quote, key terms per chapter; placeholders for unsummarised chapters) sharing the same reader engine
 7. **Tap-to-translate — EN → မြန်မာ** (paragraph on-demand, draft beta · ARCHITECTURE.md §6.7)
-   - `EN→မြန်မာ` pill toggles Burmese mode; tap any block → inline AI-draft card (Noto Sans Myanmar, `lang="my"`, shimmer loading → Burmese text, `AI draft · cached · tap to hide`); tap again to hide/re-show from memory; offline toast
+   - `EN→မြန်မာ` pill toggles Burmese mode; tap any block → **clean bilingual pair**: the English paragraph stays, and directly below it appears *only* the Burmese paragraph (thin accent rule, Noto Sans Myanmar, `lang="my"`, 1.95 line-height) — no caption, no card chrome. Loading shows slim shimmer bars only; errors show one retry line. Tap the Burmese paragraph (or its source) to hide, tap the source again to re-show from memory; the footer carries the `AI draft` label; offline toast
    - While on: tap translates blocks; page turns via drag-flip, margin taps and footer ‹ › chevrons (chrome stays visible)
    - Cache: IndexedDB `translations`, key `sha256(normalised text):my:deepseek-flash:translate-my@1`; cached cards re-appear whenever mode is switched on (works in both Full text and Briefs)
    - Real mode: `translate-my@1` (thinking off, temperature 0.2, `json_object`), Myanmar-script/length checks, one repair retry; demo mode: 11 hand-written Chapter-1 Burmese fixtures + a demo notice
@@ -129,7 +130,7 @@ reflow-system/
 │  ├─ translate/                  engine.ts, prompt.ts, cache.ts (IndexedDB), mockTranslations.json
 │  ├─ lib/                        storage helpers (key/base URL/theme), image downscale
 │  ├─ onboarding/Gate.tsx         hard-gate screen
-│  ├─ shelf/Shelf.tsx             library shelf, EPUB import, PDF confirm/progress, delete confirm, connection card
+│  ├─ shelf/Shelf.tsx             library shelf, EPUB import, PDF confirm/progress, delete confirm, Settings screen (Connection)
 │  ├─ ui/                         Logo, Icons, Switch
 │  └─ styles/                     tokens.css · themes.css · typography.css · index.css
 ├─ vite.config.ts                 Vite + Tailwind + PWA manifest/workbox
