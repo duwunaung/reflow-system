@@ -54,7 +54,15 @@ export function assemblePdfBook(input: AssembleInput): BookDoc {
       const end = index + 1 < outline.length ? outline[index + 1].pageIndex - 1 : pageCount - 1
       if (end >= start) rawSections.push({ title: outline[index].title, start, end })
     }
-    if (rawSections.length > 0 && rawSections[0].start > 0) rawSections[0] = { ...rawSections[0], start: 0 }
+    if (rawSections.length > 0 && rawSections[0].start > 0) {
+      // Pages before the first outlined chapter: drop them if they are only front matter
+      // (cover, contents, blank/image pages); otherwise keep them with chapter 1.
+      const leading = pages.slice(0, rawSections[0].start)
+      const onlyFurniture = leading.every((page) =>
+        ['front-matter', 'toc', 'blank', 'image'].includes(page.pageType ?? ''),
+      )
+      if (!onlyFurniture) rawSections[0] = { ...rawSections[0], start: 0 }
+    }
   }
 
   // 2. Model chapter-start hints
