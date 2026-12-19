@@ -1,0 +1,1337 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflow · Design preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=Noto+Sans+Myanmar:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   TOKENS
+   ============================================================ */
+:root{
+  --font-ui:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --font-reading:'Literata',Georgia,serif;
+  --font-alt:'Source Serif 4',Georgia,serif;
+  --font-mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --font-myanmar:'Noto Sans Myanmar','Padauk','Myanmar Text',sans-serif;
+  --lh-myanmar:1.95;
+
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px;
+  --sp-6:24px; --sp-8:32px; --sp-10:40px; --sp-12:48px; --sp-16:64px; --sp-20:80px; --sp-24:96px;
+
+  --radius-sm:4px; --radius:8px; --radius-md:12px; --radius-lg:16px; --radius-xl:24px; --radius-full:9999px;
+
+  --dur-fast:150ms; --dur:250ms; --dur-slow:350ms;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --ease-spring:cubic-bezier(.34,1.3,.64,1);
+
+  --z-chrome:10; --z-scrim:20; --z-sheet:30; --z-toast:40; --z-gate:50;
+
+  --shadow-cover:0 1px 2px var(--shadow-color),0 10px 24px -8px var(--shadow-color);
+  --shadow-sheet:0 -8px 32px var(--shadow-color);
+  --shadow-sm:0 1px 2px var(--shadow-color);
+  --shadow-md:0 4px 12px -2px var(--shadow-color);
+  --shadow-lg:0 16px 40px -12px var(--shadow-color);
+
+  --accent-hover:#274E75;
+  --accent-active:#1F4163;
+  --switch-thumb:#FFFFFF;
+}
+
+[data-theme="paper"]{
+  --bg:#F7F8FA; --surface:#FFFFFF; --surface-2:#EEF1F5;
+  --ink:#14181D; --ink-muted:#5F6B78; --rule:#E1E6EC;
+  --accent:#2F5D8A; --accent-ink:#FFFFFF;
+  --accent-soft:color-mix(in srgb,var(--accent) 10%,var(--bg));
+  --scrim:rgba(15,20,28,.35); --shadow-color:rgba(20,32,48,.14);
+  --sem-success:#2E7D5B; --sem-warning:#A86A1F; --sem-error:#B3261E; --sem-info:#3B7C8C;
+  --page:#E9EDF2;
+}
+[data-theme="sepia"]{
+  --bg:#F5EFE1; --surface:#FCF8EE; --surface-2:#ECE4D0;
+  --ink:#2E2619; --ink-muted:#6F6250; --rule:#DDD2B8;
+  --accent:#28527A; --accent-ink:#FFFFFF;
+  --accent-soft:color-mix(in srgb,var(--accent) 10%,var(--bg));
+  --scrim:rgba(40,30,15,.35); --shadow-color:rgba(60,45,25,.15);
+  --sem-success:#2E7D5B; --sem-warning:#A86A1F; --sem-error:#B3261E; --sem-info:#3B7C8C;
+  --page:#E9E0CC;
+}
+[data-theme="night"]{
+  --bg:#0F1216; --surface:#171B21; --surface-2:#212730;
+  --ink:#E6EAF0; --ink-muted:#94A0AE; --rule:#2A313B;
+  --accent:#7FAAD6; --accent-ink:#0B1622;
+  --accent-soft:color-mix(in srgb,var(--accent) 16%,var(--bg));
+  --scrim:rgba(0,0,0,.58); --shadow-color:rgba(0,0,0,.5);
+  --sem-success:#4FB58A; --sem-warning:#D9A04C; --sem-error:#F0736A; --sem-info:#6FB3C2;
+  --page:#080A0D;
+  --switch-thumb:#F2F5F9;
+}
+
+/* ============================================================
+   BASE
+   ============================================================ */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--page); color:var(--ink);
+  font-family:var(--font-ui); font-size:15px; line-height:22px;
+  -webkit-font-smoothing:antialiased; transition:background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+h1,h2,h3,h4,p{margin:0}
+button{font-family:inherit}
+svg.icon{width:22px;height:22px;flex:0 0 auto;display:inline-block;vertical-align:middle}
+.icon-sm{width:18px;height:18px}
+
+/* ============================================================
+   PREVIEW PAGE CHROME
+   ============================================================ */
+.topbar{
+  position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:14px 28px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--rule);
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em}
+.brand .mark{width:30px;height:30px;border-radius:7px;overflow:hidden;display:grid;place-items:center;flex:0 0 auto}
+.brand .mark svg{width:100%;height:100%;display:block}
+.brand small{font-weight:500;font-size:12px;color:var(--ink-muted);letter-spacing:0;margin-left:4px}
+.topbar-right{display:flex;align-items:center;gap:14px}
+.theme-label{font-size:12px;color:var(--ink-muted);font-weight:500}
+
+.wrap{max-width:1180px;margin:0 auto;padding:36px 28px 96px}
+.section{margin-top:56px}
+.section:first-child{margin-top:0}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+.sec-title{font-size:25px;line-height:30px;font-weight:700;letter-spacing:-.02em}
+.sec-desc{color:var(--ink-muted);margin-top:6px;max-width:640px}
+.divider{height:1px;background:var(--rule);margin:48px 0 0}
+
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius-lg);padding:24px}
+.muted{color:var(--ink-muted)}
+
+/* ============================================================
+   SEGMENTED CONTROL
+   ============================================================ */
+.seg{display:inline-flex;background:var(--surface-2);border-radius:var(--radius-full);padding:3px;gap:2px}
+.seg button{
+  border:0;background:transparent;color:var(--ink-muted);font:600 13px/1 var(--font-ui);
+  padding:8px 14px;border-radius:var(--radius-full);cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+  transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);
+  min-height:30px;white-space:nowrap;
+}
+.seg button[aria-pressed="true"],.seg button.is-active{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-sm)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg--accent button[aria-pressed="true"]{color:var(--accent)}
+.seg--fill{display:flex;width:100%}
+.seg--fill button{flex:1;justify-content:center}
+
+/* ============================================================
+   BUTTONS
+   ============================================================ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 20px;
+  border-radius:var(--radius-md);border:1px solid transparent;cursor:pointer;
+  font:600 15px/1 var(--font-ui);letter-spacing:-.005em;
+  transition:transform var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),opacity var(--dur-fast);
+  -webkit-tap-highlight-color:transparent;white-space:nowrap;
+}
+.btn:active{transform:scale(.98)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn--primary{background:var(--accent);color:var(--accent-ink)}
+[data-theme="paper"] .btn--primary:hover,[data-theme="sepia"] .btn--primary:hover{background:var(--accent-hover)}
+.btn--secondary{background:var(--accent-soft);color:var(--accent)}
+.btn--secondary:hover{background:color-mix(in srgb,var(--accent) 16%,var(--bg))}
+.btn--ghost{background:transparent;color:var(--ink);border-color:var(--rule)}
+.btn--ghost:hover{background:var(--surface-2)}
+.btn--destructive{background:transparent;color:var(--sem-error);border-color:color-mix(in srgb,var(--sem-error) 40%,transparent)}
+.btn--destructive:hover{background:color-mix(in srgb,var(--sem-error) 8%,transparent)}
+.btn--lg{height:52px;border-radius:14px;font-size:17px;padding:0 26px}
+.btn--sm{height:36px;font-size:13px;padding:0 14px;border-radius:10px}
+.btn--block{width:100%}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.btn .spinner{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.iconbtn{
+  width:44px;height:44px;border-radius:var(--radius-full);border:0;background:transparent;color:var(--ink);
+  display:inline-grid;place-items:center;cursor:pointer;transition:background var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease);
+}
+.iconbtn:hover{background:var(--surface-2)}
+.iconbtn:active{transform:scale(.94)}
+.iconbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.iconbtn--sm{width:36px;height:36px}
+.iconbtn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+
+/* ============================================================
+   FIELDS / INPUTS / TOGGLES / SLIDERS
+   ============================================================ */
+.field{
+  display:flex;align-items:center;gap:8px;height:48px;padding:0 8px 0 14px;
+  background:var(--surface-2);border:1px solid transparent;border-radius:var(--radius-md);
+  transition:border-color var(--dur-fast),box-shadow var(--dur-fast),background var(--dur-fast);
+}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);background:var(--surface)}
+.field.is-error{border-color:var(--sem-error);box-shadow:0 0 0 3px color-mix(in srgb,var(--sem-error) 16%,transparent)}
+.field input{
+  flex:1;min-width:0;border:0;background:transparent;outline:0;color:var(--ink);
+  font:500 15px/1 var(--font-mono);letter-spacing:.01em;
+}
+.field input::placeholder{color:var(--ink-muted);opacity:.7}
+.field .iconbtn{width:36px;height:36px}
+.field-error{display:flex;align-items:center;gap:6px;color:var(--sem-error);font-size:13px;margin-top:8px;font-weight:500}
+.hint{font-size:13px;color:var(--ink-muted);line-height:18px}
+
+.switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none;font-size:15px;line-height:20px;color:var(--ink);min-height:44px}
+.switch input{position:absolute;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}
+.switch .track{flex:0 0 auto;width:50px;height:30px;border-radius:var(--radius-full);background:var(--surface-2);border:1px solid var(--rule);position:relative;transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:var(--switch-thumb);box-shadow:0 1px 2px rgba(10,16,24,.28),0 2px 4px -1px rgba(10,16,24,.16);transition:transform var(--dur) var(--ease)}
+.switch:hover .track{border-color:color-mix(in srgb,var(--ink-muted) 45%,var(--rule))}
+.switch:active .track::after{width:26px}
+.switch input:checked + .track{background:var(--accent);border-color:var(--accent)}
+.switch input:checked + .track::after{transform:translateX(20px)}
+.switch:active input:checked + .track::after{transform:translateX(18px)}
+.switch input:focus-visible + .track{outline:2px solid var(--accent);outline-offset:2px}
+.switch:has(input:disabled){opacity:.45;cursor:not-allowed}
+.switch .sw-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.switch .sw-text small{font-size:12px;line-height:16px;color:var(--ink-muted);font-weight:400}
+
+.range{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;cursor:pointer}
+.range::-webkit-slider-runnable-track{height:4px;border-radius:999px;background:linear-gradient(to right,var(--accent) var(--fill,50%),var(--surface-2) var(--fill,50%))}
+.range::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--surface);border:1px solid var(--rule);box-shadow:var(--shadow-md);margin-top:-11px}
+.range::-moz-range-track{height:4px;border-radius:999px;background:var(--surface-2)}
+.range::-moz-range-progress{height:4px;border-radius:999px;background:var(--accent)}
+.range::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--surface);border:1px solid var(--rule);box-shadow:var(--shadow-md)}
+.range:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+
+/* ============================================================
+   CHIPS / BADGES / PROGRESS
+   ============================================================ */
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface-2);color:var(--ink);font-size:13px;font-weight:500;border:1px solid transparent}
+.chip--accent{background:var(--accent-soft);color:var(--accent)}
+.chip--sm{height:26px;padding:0 10px;font-size:12px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:var(--radius-full);font-size:11px;font-weight:600;line-height:16px;background:var(--accent-soft);color:var(--accent)}
+.badge--warn{background:color-mix(in srgb,var(--sem-warning) 14%,var(--bg));color:var(--sem-warning)}
+.badge--ok{background:color-mix(in srgb,var(--sem-success) 14%,var(--bg));color:var(--sem-success)}
+.badge--err{background:color-mix(in srgb,var(--sem-error) 12%,var(--bg));color:var(--sem-error)}
+.bar{height:3px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.bar > i{display:block;height:100%;width:var(--v,50%);border-radius:inherit;background:var(--accent)}
+.bar--2{height:2px}
+
+.rowline{display:flex;align-items:center;gap:10px}
+.rowline .spacer{flex:1}
+
+.notice{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--sem-warning) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--sem-warning) 28%,transparent);border-left:3px solid var(--sem-warning);font-size:13px;line-height:19px}
+.notice .icon{color:var(--sem-warning);margin-top:1px}
+.notice strong{display:block;font-size:13px;margin-bottom:1px}
+.toast{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:var(--radius-lg);background:var(--ink);color:var(--bg);box-shadow:var(--shadow-lg);font-size:13px;font-weight:500;max-width:360px}
+.toast .dot{width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;flex:0 0 auto}
+
+/* ============================================================
+   PHONE MOCKUPS
+   ============================================================ */
+.phones{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;margin-top:24px}
+.phone{width:360px;flex:0 0 auto}
+.phone-caption{text-align:center;margin-top:12px;font-size:13px;color:var(--ink-muted)}
+.phone-caption b{color:var(--ink);font-weight:600}
+.phone-body{
+  width:360px;height:740px;border-radius:50px;padding:10px;background:#0A0C0F;
+  box-shadow:0 34px 70px -28px rgba(5,10,20,.55),0 0 0 1px rgba(255,255,255,.07) inset;
+}
+.phone-screen{
+  position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;
+  background:var(--bg);color:var(--ink);display:flex;flex-direction:column;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+  isolation:isolate;
+}
+.statusbar{display:flex;align-items:center;justify-content:space-between;padding:14px 26px 4px;font-size:13px;font-weight:600;letter-spacing:.01em;flex:0 0 auto;height:44px}
+.statusbar .icons{display:flex;align-items:center;gap:5px;opacity:.9}
+
+/* ---- phone: gate ---- */
+.gate{padding:0 24px 28px;display:flex;flex-direction:column;flex:1;justify-content:center}
+.gate .logo{width:64px;height:64px;border-radius:15px;overflow:hidden;margin:0 auto 18px;box-shadow:var(--shadow-md)}
+.gate .logo svg{display:block;width:100%;height:100%}
+.gate h1{font-size:31px;line-height:36px;font-weight:700;letter-spacing:-.03em;text-align:center}
+.gate .tag{text-align:center;color:var(--ink-muted);margin-top:6px;font-size:15px}
+.gate-card{background:var(--surface);border:1px solid var(--rule);border-radius:20px;padding:20px;margin-top:34px;box-shadow:var(--shadow-md)}
+.gate-card .lab{font-size:13px;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.gate-card .link{color:var(--accent);font-weight:600;text-decoration:none;font-size:13px;display:inline-flex;align-items:center;gap:4px}
+.gate .privacy{display:flex;gap:8px;align-items:flex-start;color:var(--ink-muted);font-size:12px;line-height:17px;margin-top:22px;padding:0 6px}
+.gate .privacy .icon{color:var(--ink-muted);margin-top:1px}
+.gate .btn--block{margin-top:14px}
+
+/* ---- phone: shelf ---- */
+.shelf-head{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 10px 24px;flex:0 0 auto}
+.shelf-head h2{font-size:25px;line-height:30px;font-weight:700;letter-spacing:-.025em}
+.shelf-actions{display:flex;align-items:center;gap:2px}
+.shelf-body{flex:1;overflow:hidden;padding:4px 20px 0;display:flex;flex-direction:column;gap:14px}
+.shelf-items{display:contents}
+.shelf-items .shelf-list{display:none}
+.shelf-items.view-list .shelf-grid{display:none}
+.shelf-items.view-list .shelf-list{display:flex;flex-direction:column;gap:6px}
+.shelf-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 18px}
+.bcard{display:flex;flex-direction:column;gap:6px;position:relative;min-width:0}
+.cover{position:relative;aspect-ratio:2/3;border-radius:6px;overflow:hidden;box-shadow:var(--shadow-cover);display:flex;flex-direction:column;justify-content:center;padding:14px 12px 12px 18px;color:#fff}
+.cover::before{content:"";position:absolute;left:7px;top:0;bottom:0;width:1px;background:rgba(255,255,255,.22)}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,rgba(255,255,255,.14),transparent 38%);pointer-events:none}
+.cover .ct{font-family:var(--font-reading);font-weight:600;font-size:15px;line-height:18px;letter-spacing:.01em;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.cover .ca{font-size:9px;letter-spacing:.14em;text-transform:uppercase;opacity:.78;margin-top:8px;font-weight:600}
+.cover--aow{background:linear-gradient(155deg,#27476F 0%,#12253F 62%,#0B1628 100%)}
+.cover--med{background:linear-gradient(155deg,#6B4E36 0%,#3E2B1B 65%,#241710 100%)}
+.cover--wal{background:linear-gradient(155deg,#3B6E5A 0%,#1F4234 65%,#10251D 100%)}
+.cover--yel{background:linear-gradient(155deg,#D8B45A 0%,#B08A34 60%,#836320 100%);color:#2A1E06}
+.cover--yel::before{background:rgba(0,0,0,.15)}
+.cover .corner-badge{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.94);color:#1F4A73;border-radius:999px;font-size:10px;font-weight:700;padding:3px 7px;display:inline-flex;gap:3px;align-items:center;box-shadow:0 2px 6px rgba(0,0,0,.18);z-index:2}
+.cover .corner-badge.warn{color:#8A5514}
+.bcard .bt{font-size:14px;font-weight:600;line-height:18px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bcard .ba{font-size:12px;color:var(--ink-muted);line-height:16px;margin-top:-4px}
+.bcard .bar{margin-top:2px}
+.bcard .bp{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-muted);font-weight:500;line-height:14px}
+.bcard .bp em{font-style:normal;color:var(--accent);font-weight:600}
+
+.srow{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 6px;border-radius:var(--radius-md)}
+.srow:hover{background:var(--surface-2)}
+.srow .thumb{width:40px;height:56px;border-radius:4px;flex:0 0 auto;box-shadow:var(--shadow-sm);position:relative;overflow:hidden}
+.srow .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.srow .meta .t{font-size:14px;font-weight:600;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow .meta .s{font-size:12px;color:var(--ink-muted);line-height:16px}
+.srow .bar{margin-top:2px}
+.srow .chev{color:var(--ink-muted);opacity:.6}
+
+.job-card{margin-top:auto;margin-bottom:18px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius-lg);padding:12px 14px;box-shadow:var(--shadow-sm)}
+.job-card .rowline{font-size:13px;font-weight:600}
+.job-card .rowline .muted{font-weight:500;font-size:12px}
+.job-card .bar{margin-top:10px}
+.job-card .sub{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--ink-muted)}
+.job-card .sub button{border:0;background:none;padding:0;color:var(--accent);font:600 11px var(--font-ui);cursor:pointer}
+.mini-spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--accent);border-top-color:transparent;animation:spin .8s linear infinite;flex:0 0 auto}
+
+/* ---- phone: reader ---- */
+.reader-screen{background:var(--bg)}
+.r-top{position:absolute;top:44px;left:0;right:0;z-index:6;display:flex;align-items:center;gap:4px;padding:4px 8px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--rule) 70%,transparent)}
+.r-top .ttl{flex:1;min-width:0;text-align:center}
+.r-top .ttl b{display:block;font-size:13px;font-weight:600;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-top .ttl span{display:block;font-size:11px;color:var(--ink-muted);line-height:14px}
+.flip-scene{flex:1;position:relative;perspective:1900px;perspective-origin:50% 45%;overflow:hidden;padding:92px 0 84px;display:flex}
+.flip-stage{position:relative;flex:1;transform-style:preserve-3d;cursor:pointer}
+.rpage{position:absolute;inset:0;padding:22px 30px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.flip-base{z-index:1}
+.flip-base::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,rgba(0,0,0,.16),rgba(0,0,0,0) 16%);opacity:1;transition:opacity .6s var(--ease)}
+.flip-stage.is-flipped .flip-base::after{opacity:0}
+.flip-leaf{z-index:2;transform-origin:left center;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform 700ms cubic-bezier(.22,.61,.36,1);will-change:transform;box-shadow:6px 0 22px -6px rgba(0,0,0,.22)}
+.flip-leaf::after{content:"";position:absolute;top:0;bottom:0;right:0;width:26px;pointer-events:none;background:linear-gradient(to left,rgba(0,0,0,.13),transparent)}
+.flip-stage.is-flipped .flip-leaf{transform:rotateY(-180deg)}
+.r-eyebrow{font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+.r-chapter{font-family:var(--font-reading);font-weight:600;font-size:29px;line-height:34px;letter-spacing:-.01em;margin-bottom:12px}
+.r-rule{width:34px;height:2px;background:var(--accent);border-radius:2px;margin-bottom:18px}
+.reading-text{font-family:var(--font-reading);font-size:18px;line-height:1.62;color:var(--ink);text-align:left;hyphens:auto;-webkit-hyphens:auto}
+.reading-text p+p{margin-top:.85em;text-indent:1.2em}
+.reading-text p:first-of-type::first-letter{float:left;font-size:3.25em;line-height:.82;padding:4px 8px 0 0;font-weight:600;color:var(--accent)}
+.r-foot{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:8px 18px 16px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid color-mix(in srgb,var(--rule) 70%,transparent)}
+.r-foot .rowline{font-size:11px;color:var(--ink-muted);font-weight:500;margin-bottom:8px}
+.r-foot .seg{width:100%;margin-top:10px}
+.r-foot .seg button{flex:1;justify-content:center}
+.flip-hint{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);z-index:7;background:rgba(12,16,22,.78);color:#fff;font-size:11px;font-weight:600;padding:5px 10px;border-radius:999px;pointer-events:none;transition:opacity .4s;letter-spacing:.01em}
+.flip-stage.is-flipped + .flip-hint{opacity:0}
+
+/* brief page content */
+.brief-meta{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.brief-tldr{font-family:var(--font-reading);font-size:16px;line-height:1.55;background:var(--accent-soft);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.brief-tldr b{display:block;font-family:var(--font-ui);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:4px;font-weight:700}
+.brief-h{font-family:var(--font-ui);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-muted);margin:2px 0 8px}
+.brief-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.brief-list li{position:relative;padding-left:16px;font-size:14px;line-height:20px}
+.brief-list li::before{content:"";position:absolute;left:2px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.brief-quote{margin:14px 0 0;padding:2px 0 2px 12px;border-left:2px solid var(--accent);font-family:var(--font-reading);font-style:italic;font-size:14.5px;line-height:1.5}
+.brief-quote cite{display:block;font-style:normal;font-family:var(--font-ui);font-size:11px;color:var(--ink-muted);margin-top:4px}
+.brief-terms{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.brief-link{margin-top:auto;padding-top:14px;color:var(--accent);font-weight:600;font-size:13px;display:flex;align-items:center;gap:4px}
+
+/* ============================================================
+   SHEETS & COMPONENT SHOWCASE
+   ============================================================ */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.stack-sm{display:flex;flex-direction:column;gap:8px}
+.wraprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cap{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-muted);margin-bottom:10px}
+.sheet{background:var(--surface);border:1px solid var(--rule);border-radius:var(--radius-xl);padding:10px 18px 20px;box-shadow:var(--shadow-sheet);max-width:360px}
+.grabber{width:36px;height:4px;border-radius:999px;background:var(--rule);margin:0 auto 14px}
+.sheet-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sheet-title h4{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.sheet-block{padding:12px 0;border-top:1px solid var(--rule)}
+.sheet-block .sl{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:8px}
+.sheet-block .sl output{color:var(--ink-muted);font-weight:500;font-variant-numeric:tabular-nums}
+.theme-swatches{display:flex;gap:10px}
+.tsw{flex:1;border:1.5px solid var(--rule);border-radius:10px;padding:8px 8px 6px;cursor:pointer;background:none;display:flex;flex-direction:column;gap:6px;align-items:center;font:600 11px var(--font-ui);color:var(--ink-muted);transition:border-color var(--dur-fast)}
+.tsw .sw{width:100%;height:30px;border-radius:6px;border:1px solid rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;font-family:var(--font-reading);font-size:12px}
+.tsw[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.tsw[data-sw="paper"] .sw{background:#F7F8FA;color:#14181D}
+.tsw[data-sw="sepia"] .sw{background:#F5EFE1;color:#2E2619}
+.tsw[data-sw="night"] .sw{background:#0F1216;color:#E6EAF0}
+.font-tabs{display:flex;gap:8px}
+.font-tab{flex:1;height:42px;border-radius:10px;border:1.5px solid var(--rule);background:none;color:var(--ink);cursor:pointer;font-size:16px}
+.font-tab[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.font-tab[data-font="literata"]{font-family:var(--font-reading)}
+.font-tab[data-font="source"]{font-family:var(--font-alt)}
+.font-tab[data-font="inter"]{font-family:var(--font-ui);font-weight:500}
+.preview-box{background:var(--bg);border:1px solid var(--rule);border-radius:12px;padding:14px 16px;margin-top:4px}
+.preview-box p{font-family:var(--font-reading);font-size:var(--preview-size,17px);line-height:var(--preview-lh,1.6);hyphens:auto}
+.preview-box[data-font="source"] p{font-family:var(--font-alt)}
+.preview-box[data-font="inter"] p{font-family:var(--font-ui)}
+
+.sumbox{display:flex;flex-direction:column;gap:8px}
+.estimate{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px;background:var(--surface-2);border-radius:12px;font-size:13px}
+.estimate b{font-size:17px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.chapter-row{display:flex;align-items:center;gap:10px;font-size:13px;padding:2px 0}
+.chapter-row .st{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;background:var(--surface-2);color:var(--ink-muted);font-size:11px;font-weight:700}
+.chapter-row.done .st{background:color-mix(in srgb,var(--sem-success) 15%,var(--bg));color:var(--sem-success)}
+.chapter-row.now .st{background:var(--accent-soft);color:var(--accent)}
+.chapter-row .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chapter-row .rs{font-size:11px;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+
+/* swatches grid */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.swatch{border-radius:var(--radius-md);overflow:hidden;border:1px solid var(--rule);background:var(--surface)}
+.swatch .chipc{height:64px;display:flex;align-items:flex-end;padding:8px 10px;font:600 10px var(--font-mono);color:var(--ink-muted)}
+.swatch .meta{padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.swatch .meta b{font-size:12px;font-weight:600}
+.swatch .meta span{font-size:11px;color:var(--ink-muted);font-family:var(--font-mono)}
+
+/* type specimens */
+.spec{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.spec:last-child{border-bottom:0}
+.spec .meta{font:500 11px var(--font-mono);color:var(--ink-muted);white-space:nowrap}
+.t-display{font-size:39px;line-height:44px;font-weight:700;letter-spacing:-.03em}
+.t-title1{font-size:31px;line-height:36px;font-weight:700;letter-spacing:-.025em}
+.t-title2{font-size:25px;line-height:30px;font-weight:700;letter-spacing:-.02em}
+.t-title3{font-size:20px;line-height:26px;font-weight:600;letter-spacing:-.01em}
+.t-callout{font-size:17px;line-height:24px;font-weight:600}
+.t-body{font-size:15px;line-height:22px;font-weight:400}
+.t-footnote{font-size:13px;line-height:18px;font-weight:400;color:var(--ink-muted)}
+.t-caption{font-size:12px;line-height:16px;font-weight:500;color:var(--ink-muted)}
+.serif{font-family:var(--font-reading)}
+.alt-serif{font-family:var(--font-alt)}
+
+.radius-demo{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.radius-demo div{width:64px;height:64px;background:var(--surface-2);border:1px solid var(--rule);display:grid;place-items:center;font:500 10px var(--font-mono);color:var(--ink-muted)}
+.shadow-demo{display:flex;flex-wrap:wrap;gap:18px}
+.shadow-demo div{width:120px;height:76px;border-radius:12px;background:var(--surface);display:grid;place-items:center;font:500 11px var(--font-mono);color:var(--ink-muted)}
+.spacing-demo{display:flex;flex-direction:column;gap:6px}
+.spacing-row{display:flex;align-items:center;gap:12px;font:500 11px var(--font-mono);color:var(--ink-muted)}
+.spacing-row i{display:block;height:10px;border-radius:3px;background:var(--accent);opacity:.85}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;cursor:pointer;user-select:none}
+.switch-row > span:first-child{font-size:14px;font-weight:500;line-height:20px}
+.switch-list{display:flex;flex-direction:column;gap:2px}
+
+.footer{margin-top:72px;padding-top:20px;border-top:1px solid var(--rule);color:var(--ink-muted);font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+/* ============================================================
+   BRAND — Turning Leaf logo
+   ============================================================ */
+.brandgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.logo-size{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap}
+.logo-size .ls{display:flex;flex-direction:column;align-items:center;gap:8px;font:500 10px var(--font-mono);color:var(--ink-muted)}
+.logo-size .ls svg{display:block;border-radius:8px;box-shadow:var(--shadow-cover)}
+.logo-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo-lockup{display:inline-flex;align-items:center;gap:12px;color:var(--ink)}
+.logo-lockup svg{width:48px;height:48px;display:block;border-radius:8px}
+.logo-lockup .word{font-family:var(--font-reading);font-weight:600;font-size:32px;line-height:1;letter-spacing:-.02em}
+.logo-mono-on-dark{background:#0F1216;border-radius:12px;padding:10px 14px;display:inline-flex;align-items:center;gap:12px;color:#E6EAF0}
+.logo-mono-on-dark .word{font-family:var(--font-reading);font-weight:600;font-size:28px;line-height:1;color:#E6EAF0}
+.logo-mono-on-dark svg{width:36px;height:36px}
+.mask-demo{width:64px;height:64px;border-radius:8px;overflow:hidden;box-shadow:var(--shadow-cover)}
+.mask-demo svg{display:block;width:100%;height:100%}
+.logo-rules{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+
+/* ============================================================
+   BURMESE TRANSLATION — tap-to-translate
+   ============================================================ */
+.tr-pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);font:600 12px var(--font-ui);cursor:pointer;transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);white-space:nowrap}
+.tr-pill:hover{background:var(--surface-2)}
+.tr-pill[aria-pressed="true"]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 38%,transparent);color:var(--accent)}
+.tr-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tr-pill .my{font-family:var(--font-myanmar);font-weight:500;font-size:12px;line-height:1}
+.tr-demo{background:var(--bg);border:1px solid var(--rule);border-radius:18px;padding:20px 22px 18px;max-width:440px;box-shadow:var(--shadow-sm);user-select:none}
+.tr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.tr-item{padding:6px 0;border-radius:8px}
+.tr-item + .tr-item{margin-top:4px}
+.tr-src{font-family:var(--font-reading);font-size:17px;line-height:1.62;padding:2px 4px;margin:0 -4px;border-radius:6px;transition:background var(--dur-fast) var(--ease)}
+.tr-demo.is-mode .tr-item .tr-src{cursor:pointer}
+.tr-demo.is-mode .tr-item[data-state="idle"] .tr-src{text-decoration:underline dotted color-mix(in srgb,var(--accent) 55%,transparent);text-underline-offset:4px}
+.tr-demo.is-mode .tr-item[data-state="idle"] .tr-src:hover{background:var(--accent-soft)}
+.tr-demo .tr-cue{display:none;margin-left:6px;vertical-align:2px;color:var(--accent);opacity:.85}
+.tr-demo.is-mode .tr-item[data-state="idle"] .tr-cue{display:inline-block}
+.tr-card{display:none;margin-top:8px;background:var(--accent-soft);border-left:2px solid var(--accent);border-radius:12px;padding:10px 12px 8px}
+.tr-item[data-state="shown"] .tr-card--res{display:block;cursor:pointer}
+.tr-item[data-state="loading"] .tr-card--load{display:block}
+.tr-item[data-state="shown"] .tr-src{background:var(--accent-soft)}
+.tr-card.is-static{display:block}
+.tr-my{font-family:var(--font-myanmar);font-size:17px;line-height:var(--lh-myanmar);color:var(--ink);margin:0;letter-spacing:0}
+.tr-cap{display:flex;align-items:center;gap:5px;font:600 11px var(--font-ui);color:var(--ink-muted);margin-top:4px;line-height:15px}
+.tr-cap .sp{color:var(--accent)}
+.tr-card--error{background:color-mix(in srgb,var(--sem-error) 8%,var(--surface));border-left-color:var(--sem-error)}
+.tr-card--error .tr-err{font:600 13px var(--font-ui);color:var(--sem-error);display:flex;align-items:center;gap:6px}
+.tr-retry{display:inline-flex;align-items:center;gap:6px;margin-top:8px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);border-radius:999px;font:600 12px var(--font-ui);padding:6px 12px;cursor:pointer}
+.tr-retry:hover{background:var(--surface-2)}
+.tr-skel{display:flex;flex-direction:column;gap:8px}
+.tr-skel i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 16%,var(--bg)) 25%,color-mix(in srgb,var(--accent) 5%,var(--bg)) 37%,color-mix(in srgb,var(--accent) 16%,var(--bg)) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
+@keyframes shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+.tr-hint{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--ink);color:var(--bg);font:600 12px var(--font-ui);box-shadow:var(--shadow-lg)}
+.state-card{border:1px solid var(--rule);border-radius:14px;padding:14px;background:var(--surface)}
+.state-card .sc-cap{font:600 11px var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);margin-bottom:10px}
+.tr-notes{display:flex;flex-wrap:wrap;gap:8px}
+
+@media (max-width:760px){
+  .topbar{padding:12px 16px;flex-wrap:wrap}
+  .wrap{padding:24px 16px 64px}
+  .brand small{display:none}
+  .phone,.phone-body{width:min(360px,100%)}
+  .phone-body{height:720px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ======================= ICON SPRITE ======================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></g></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></g></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01" stroke-width="2.6"/></g></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></g></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></g></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9.5" rx="2.2"/><path d="M8.2 11V8a3.8 3.8 0 017.6 0v3"/></g></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8l9.2 15.7H2.8L12 3.8z"/><path d="M12 10v4.2M12 17.2h.01"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></g></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5l1.9 5.8 5.6 1.9-5.6 2 1.9 5.8-3.8-4.6-3.8 4.6 1.9-5.8-5.6-2 5.6-1.9L12 2.5z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g></symbol>
+  <symbol id="i-aa" viewBox="0 0 24 24"><text x="12" y="16.5" text-anchor="middle" font-family="Georgia,serif" font-size="15" font-weight="600" fill="currentColor">Aa</text></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 16"><g fill="currentColor"><rect x="0" y="10" width="3" height="6" rx="1"/><rect x="5" y="7" width="3" height="9" rx="1"/><rect x="10" y="4" width="3" height="12" rx="1"/><rect x="15" y="1" width="3" height="15" rx="1"/></g></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 18"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6.5a13.5 13.5 0 0118 0M6.5 10.5a8.5 8.5 0 0111 0"/><circle cx="12" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></g></symbol>
+  <symbol id="i-batt" viewBox="0 0 28 14"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1.5" width="22" height="11" rx="3"/><rect x="3.5" y="4" width="15" height="6" rx="1.4" fill="currentColor" stroke="none"/></g><path d="M25 5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="logo-leaf" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#2F5D8A"/><path d="M20 14h17a4 4 0 0 1 4 4v21l-11 11H20a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#F7F8FA"/><path d="M30 50v-7a4 4 0 0 1 4-4h7l-11 11z" fill="#B5D4F2"/></symbol>
+  <symbol id="logo-leaf-mono" viewBox="0 0 64 64"><path d="M20 14h17a4 4 0 0 1 4 4v21l-11 11H20a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="currentColor"/><path d="M30 50v-7a4 4 0 0 1 4-4h7l-11 11z" fill="currentColor" opacity=".55"/></symbol>
+</svg>
+
+<!-- ======================= TOP BAR ======================= -->
+<header class="topbar">
+  <div class="brand">
+    <span class="mark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf"/></svg></span> Reflow <small>· design system preview</small>
+  </div>
+  <div class="topbar-right">
+    <span class="theme-label">Theme</span>
+    <div class="seg" id="themeSeg" role="group" aria-label="Theme">
+      <button type="button" data-theme-btn="paper" aria-pressed="true">Paper</button>
+      <button type="button" data-theme-btn="sepia" aria-pressed="false">Sepia</button>
+      <button type="button" data-theme-btn="night" aria-pressed="false">Night</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ======================= BRAND ======================= -->
+  <section class="section">
+    <div class="eyebrow">00 · Brand</div>
+    <h2 class="sec-title">Turning Leaf — the Reflow mark</h2>
+    <p class="sec-desc">One paper page with a curling corner inside a rounded ink-blue tile: the page turn, reduced to two shapes. Built on a 64 grid, legible down to 16 px.</p>
+
+    <div class="brandgrid" style="margin-top:20px">
+      <div class="panel">
+        <div class="cap">Mark — 64 · 32 · 16 px</div>
+        <div class="logo-size">
+          <div class="ls"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf"/></svg><span>64</span></div>
+          <div class="ls"><svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf"/></svg><span>32</span></div>
+          <div class="ls"><svg width="16" height="16" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf"/></svg><span>16</span></div>
+        </div>
+        <div class="logo-rules">
+          <span class="chip chip--sm">Tile #2F5D8A</span>
+          <span class="chip chip--sm">Page #F7F8FA</span>
+          <span class="chip chip--sm">Fold #B5D4F2</span>
+          <span class="chip chip--sm">rx 15 / 64</span>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <div class="cap" style="margin:0">Lockup — mark + Literata 600 wordmark</div>
+        <div class="logo-row">
+          <span class="logo-lockup">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf"/></svg>
+            <span class="word">Reflow</span>
+          </span>
+        </div>
+        <div class="logo-row" style="margin-top:4px">
+          <span class="logo-mono-on-dark"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf-mono"/></svg><span class="word">Reflow</span></span>
+          <span style="display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:500;font-size:13px"><svg width="32" height="32" viewBox="0 0 64 64" style="color:var(--ink)" aria-hidden="true"><use href="#logo-leaf-mono"/></svg>mono · currentColor</span>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <div class="cap" style="margin:0">App icon &amp; maskable</div>
+        <div class="logo-row">
+          <div class="mask-demo"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="#2F5D8A"/><path d="M20 14h17a4 4 0 0 1 4 4v21l-11 11H20a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#F7F8FA"/><path d="M30 50v-7a4 4 0 0 1 4-4h7l-11 11z" fill="#B5D4F2"/></svg></div>
+          <div style="width:64px;height:64px;border-radius:32px;overflow:hidden;box-shadow:var(--shadow-cover)"><svg viewBox="0 0 64 64" aria-hidden="true" style="display:block;width:100%;height:100%"><rect width="64" height="64" fill="#2F5D8A"/><path d="M20 14h17a4 4 0 0 1 4 4v21l-11 11H20a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z" fill="#F7F8FA"/><path d="M30 50v-7a4 4 0 0 1 4-4h7l-11 11z" fill="#B5D4F2"/></svg></div>
+        </div>
+        <p class="hint">Full-bleed tile for <code>purpose: maskable</code>; the mark sits inside the central 80 % safe circle, so circle / squircle / rounded masks never clip it. Files: <code>design-system/logo/</code></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= COLOR ======================= -->
+  <section class="section">
+    <div class="eyebrow">01 · Foundations</div>
+    <h2 class="sec-title">Ink &amp; Paper — colour tokens</h2>
+    <p class="sec-desc">One accent, three reading themes, semantic states tuned for each. Switch the theme above — every sample below follows the tokens.</p>
+
+    <div class="panel" style="margin-top:20px">
+      <div class="cap">Theme tokens (live)</div>
+      <div class="swatches">
+        <div class="swatch"><div class="chipc" style="background:var(--bg);color:var(--ink)">Aa — background</div><div class="meta"><b>--bg</b><span>varies</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--surface)">surface</div><div class="meta"><b>--surface</b><span>varies</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--surface-2)">surface-2</div><div class="meta"><b>--surface-2</b><span>varies</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--ink);color:var(--bg)">ink — 16:1</div><div class="meta"><b>--ink</b><span>varies</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--ink-muted);color:var(--surface)">muted</div><div class="meta"><b>--ink-muted</b><span>varies</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--rule)"></div><div class="meta"><b>--rule</b><span>varies</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--accent);color:var(--accent-ink)">accent</div><div class="meta"><b>--accent</b><span>#2F5D8A</span></div></div>
+        <div class="swatch"><div class="chipc" style="background:var(--accent-soft);color:var(--accent)">accent-soft</div><div class="meta"><b>--accent-soft</b><span>mix 10–16%</span></div></div>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:16px">
+      <div class="panel">
+        <div class="cap">Semantic states (live)</div>
+        <div class="wraprow">
+          <span class="badge badge--ok"><svg class="icon icon-sm"><use href="#i-check"/></svg>Converted</span>
+          <span class="badge badge--warn"><svg class="icon icon-sm"><use href="#i-warn"/></svg>Low fidelity</span>
+          <span class="badge badge--err"><svg class="icon icon-sm"><use href="#i-x"/></svg>Invalid key</span>
+          <span class="badge"><svg class="icon icon-sm"><use href="#i-spark"/></svg>Briefs ready · 8/12</span>
+          <span class="chip chip--sm">12 chapters</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="cap">Accent ramp — generated from #2F5D8A</div>
+        <div style="display:flex;border-radius:10px;overflow:hidden;border:1px solid var(--rule)">
+          <div style="flex:1;height:44px;background:#bcd7f2"></div>
+          <div style="flex:1;height:44px;background:#9dc8f2"></div>
+          <div style="flex:1;height:44px;background:#4b6a8a"></div>
+          <div style="flex:1;height:44px;background:#36526e"></div>
+          <div style="flex:1;height:44px;background:#243c52"></div>
+          <div style="flex:1;height:44px;background:#152637"></div>
+          <div style="flex:1;height:44px;background:#09121b"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:6px;font:500 10px var(--font-mono);color:var(--ink-muted)"><span>50</span><span>200</span><span>500</span><span>600</span><span>700</span><span>800</span><span>900</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= TYPOGRAPHY ======================= -->
+  <section class="section">
+    <div class="eyebrow">02 · Typography</div>
+    <h2 class="sec-title">Literata for reading. Inter for the interface.</h2>
+    <p class="sec-desc">UI scale on a 1.25 ratio, clamped for phones. Reading size is user-controlled 15–28 px, line-height 1.3–1.9, measure ≤ 36em.</p>
+
+    <div class="grid2" style="margin-top:20px">
+      <div class="panel">
+        <div class="cap">UI scale</div>
+        <div class="spec"><span class="t-display">Laying Plans</span><span class="meta">display · 39/44</span></div>
+        <div class="spec"><span class="t-title1">Your private shelf</span><span class="meta">title1 · 31/36</span></div>
+        <div class="spec"><span class="t-title2">Library</span><span class="meta">title2 · 25/30</span></div>
+        <div class="spec"><span class="t-title3">Summarise this book</span><span class="meta">title3 · 20/26</span></div>
+        <div class="spec"><span class="t-callout">Test &amp; continue</span><span class="meta">callout · 17/24</span></div>
+        <div class="spec"><span class="t-body">Body text sits at fifteen pixels</span><span class="meta">body · 15/22</span></div>
+        <div class="spec"><span class="t-footnote">Footnote text for helper copy</span><span class="meta">footnote · 13/18</span></div>
+        <div class="spec"><span class="t-caption">CAPTION · 12/16</span><span class="meta">caption · 12/16</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="cap">Reading sample — Literata 18px / 1.62</div>
+        <p class="serif" style="font-size:18px;line-height:1.62;hyphens:auto">
+          <span style="float:left;font-size:3.2em;line-height:.82;padding:4px 8px 0 0;font-weight:600;color:var(--accent)">S</span>un Tzu said: The art of war is of vital importance to the State. It is a matter of life and death, a road either to safety or to ruin. Hence it is a subject of inquiry which can on no account be neglected.
+        </p>
+        <p class="serif" style="font-size:18px;line-height:1.62;text-indent:1.2em;margin-top:.8em">The art of war is governed by five constant factors, all of which must be taken into account. These are: the Moral Law; Heaven; Earth; the Commander; Method and discipline.</p>
+        <div style="display:flex;gap:14px;margin-top:18px;flex-wrap:wrap">
+          <span class="chip chip--sm"><span style="font-family:var(--font-reading)">Literata</span> default</span>
+          <span class="chip chip--sm"><span class="alt-serif">Source Serif 4</span> alt</span>
+          <span class="chip chip--sm"><span style="font-weight:600">Inter</span> alt</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= SPACING / RADIUS / SHADOW ======================= -->
+  <section class="section">
+    <div class="eyebrow">03 · Rhythm</div>
+    <h2 class="sec-title">8 pt grid, soft radius, warm-quiet shadows</h2>
+    <div class="grid3" style="margin-top:20px">
+      <div class="panel">
+        <div class="cap">Spacing</div>
+        <div class="spacing-demo">
+          <div class="spacing-row"><span style="width:34px">4</span><i style="width:4px"></i></div>
+          <div class="spacing-row"><span style="width:34px">8</span><i style="width:8px"></i></div>
+          <div class="spacing-row"><span style="width:34px">12</span><i style="width:12px"></i></div>
+          <div class="spacing-row"><span style="width:34px">16</span><i style="width:16px"></i></div>
+          <div class="spacing-row"><span style="width:34px">24</span><i style="width:24px"></i></div>
+          <div class="spacing-row"><span style="width:34px">32</span><i style="width:32px"></i></div>
+          <div class="spacing-row"><span style="width:34px">48</span><i style="width:48px"></i></div>
+          <div class="spacing-row"><span style="width:34px">64</span><i style="width:64px"></i></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="cap">Radius</div>
+        <div class="radius-demo">
+          <div style="border-radius:4px">4</div>
+          <div style="border-radius:8px">8</div>
+          <div style="border-radius:12px">12</div>
+          <div style="border-radius:16px">16</div>
+          <div style="border-radius:24px">24</div>
+          <div style="border-radius:9999px">full</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="cap">Elevation</div>
+        <div class="shadow-demo">
+          <div style="box-shadow:var(--shadow-sm)">sm</div>
+          <div style="box-shadow:var(--shadow-md)">md</div>
+          <div style="box-shadow:var(--shadow-lg)">lg</div>
+        </div>
+        <p class="hint" style="margin-top:14px">Reader pages have no shadow — only the flip's fold and gutter gradients.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= COMPONENTS ======================= -->
+  <section class="section">
+    <div class="eyebrow">04 · Components</div>
+    <h2 class="sec-title">Atoms &amp; controls</h2>
+
+    <div class="grid2" style="margin-top:20px">
+      <div class="panel stack">
+        <div class="cap" style="margin:0">Buttons</div>
+        <div class="wraprow">
+          <button class="btn btn--primary" type="button">Test &amp; continue</button>
+          <button class="btn btn--primary" type="button"><span class="spinner"></span>Summarising…</button>
+          <button class="btn btn--primary" type="button" disabled>Disabled</button>
+        </div>
+        <div class="wraprow">
+          <button class="btn btn--secondary" type="button"><svg class="icon icon-sm"><use href="#i-spark"/></svg>Summarise</button>
+          <button class="btn btn--ghost" type="button">Cancel</button>
+          <button class="btn btn--destructive" type="button">Remove book</button>
+        </div>
+        <div class="wraprow">
+          <button class="btn btn--primary btn--lg" type="button">Large · 52px</button>
+          <button class="btn btn--ghost btn--sm" type="button">Small · 36px</button>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <div class="cap" style="margin:0">Inputs &amp; toggles</div>
+        <div>
+          <div class="field">
+            <input type="password" id="keyInput" value="sk-8f2c1d9a7b4e6f0c3a5d8e1b" aria-label="DeepSeek API key" autocomplete="off" spellcheck="false">
+            <button class="iconbtn" type="button" id="revealBtn" aria-label="Show key" aria-pressed="false"><svg class="icon"><use href="#i-eye"/></svg></button>
+          </div>
+          <p class="hint" style="margin-top:6px">Default + focus ring on click.</p>
+        </div>
+        <div>
+          <div class="field is-error">
+            <input type="text" value="sk-test-invalid" aria-label="Invalid key example" aria-invalid="true">
+          </div>
+          <p class="field-error"><svg class="icon icon-sm"><use href="#i-warn"/></svg>That key isn't valid. Check it on platform.deepseek.com.</p>
+        </div>
+        <div class="switch-list">
+          <label class="switch"><input type="checkbox" checked><span class="track"></span><span class="sw-text">Remember on this device<small>Saves your DeepSeek key in this browser</small></span></label>
+          <label class="switch"><input type="checkbox"><span class="track"></span><span class="sw-text">Hyphenate<small>Break long words at line ends</small></span></label>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <div class="cap" style="margin:0">Segmented · sliders · progress</div>
+        <div class="seg seg--accent" role="group" aria-label="Reading view">
+          <button type="button" aria-pressed="true">Full text</button>
+          <button type="button" aria-pressed="false">✦ Briefs</button>
+        </div>
+        <div>
+          <div class="rowline" style="justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:2px"><span>Text size</span><output class="muted" id="sizeOut">18 px</output></div>
+          <input class="range" id="sizeRange" type="range" min="15" max="28" value="18" aria-label="Text size">
+        </div>
+        <div>
+          <div class="rowline" style="justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:2px"><span>Progress</span><span class="muted" style="font-weight:500">54%</span></div>
+          <div class="bar"><i style="--v:54%"></i></div>
+        </div>
+        <div class="rowline" style="gap:12px;flex-wrap:wrap">
+          <span class="chip chip--accent">✦ TL;DR</span>
+          <span class="chip">cue</span><span class="chip">craving</span><span class="chip">reward</span>
+          <span class="badge badge--warn"><svg class="icon icon-sm"><use href="#i-warn"/></svg>2 pages need review</span>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <div class="cap" style="margin:0">Notices &amp; feedback</div>
+        <div class="notice">
+          <svg class="icon icon-sm"><use href="#i-warn"/></svg>
+          <div><strong>Page 42 converted with low fidelity</strong>Dense small print — try re-converting with 2 crops, or peek at the original page.</div>
+        </div>
+        <div class="toast"><span class="dot"><svg class="icon icon-sm"><use href="#i-check"/></svg></span>Summary edition ready — 12 chapters for about $0.04.</div>
+        <div class="rowline" style="gap:10px;flex-wrap:wrap">
+          <span class="badge badge--ok"><svg class="icon icon-sm"><use href="#i-check"/></svg>Saved locally</span>
+          <span class="badge"><svg class="icon icon-sm"><use href="#i-lock"/></svg>Key on this device only</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PHONE SCREENS ======================= -->
+  <section class="section">
+    <div class="eyebrow">05 · Screens</div>
+    <h2 class="sec-title">Gate · Shelf · Reader</h2>
+    <p class="sec-desc">Tap the reader page to flip it. Toggle grid/list on the shelf. Everything follows the theme switcher.</p>
+
+    <div class="phones">
+
+      <!-- ===== GATE ===== -->
+      <div class="phone">
+        <div class="phone-body">
+          <div class="phone-screen">
+            <div class="statusbar"><span>9:41</span><span class="icons"><svg class="icon icon-sm" style="width:18px;height:12px"><use href="#i-signal"/></svg><svg class="icon icon-sm" style="width:17px;height:13px"><use href="#i-wifi"/></svg><svg class="icon icon-sm" style="width:24px;height:12px"><use href="#i-batt"/></svg></span></div>
+            <div class="gate">
+              <div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-leaf"/></svg></div>
+              <h1>Reflow</h1>
+              <p class="tag">Your private bookshelf.</p>
+
+              <div class="gate-card">
+                <div class="lab"><span>Connect DeepSeek</span><a class="link" href="#" onclick="return false">Get a key <svg class="icon icon-sm" style="width:14px;height:14px"><use href="#i-chev"/></svg></a></div>
+                <div class="field">
+                  <input type="password" value="sk-8f2c1d9a7b4e6f0c3a5d8e1b" aria-label="DeepSeek API key">
+                  <button class="iconbtn" type="button" aria-label="Show key"><svg class="icon"><use href="#i-eye"/></svg></button>
+                </div>
+                <label class="switch" style="margin:10px 2px 12px;font-size:13px;min-height:40px"><input type="checkbox" checked><span class="track"></span>Remember on this device</label>
+                <button class="btn btn--primary btn--block" type="button">Test &amp; continue</button>
+                <p class="hint" style="text-align:center;margin-top:10px">We check your key and show your DeepSeek balance.</p>
+              </div>
+
+              <p class="privacy"><svg class="icon icon-sm"><use href="#i-lock"/></svg><span>Your key stays in this browser and is sent only to api.deepseek.com. Books you add stay on this device.</span></p>
+            </div>
+          </div>
+        </div>
+        <p class="phone-caption"><b>01 · Gate</b> — hard gate, first open</p>
+      </div>
+
+      <!-- ===== SHELF ===== -->
+      <div class="phone">
+        <div class="phone-body">
+          <div class="phone-screen">
+            <div class="statusbar"><span>9:41</span><span class="icons"><svg class="icon icon-sm" style="width:18px;height:12px"><use href="#i-signal"/></svg><svg class="icon icon-sm" style="width:17px;height:13px"><use href="#i-wifi"/></svg><svg class="icon icon-sm" style="width:24px;height:12px"><use href="#i-batt"/></svg></span></div>
+            <div class="shelf-head">
+              <h2>Library</h2>
+              <div class="shelf-actions">
+                <button class="iconbtn iconbtn--sm" type="button" id="btnGrid" aria-label="Grid view" aria-pressed="true"><svg class="icon icon-sm"><use href="#i-grid"/></svg></button>
+                <button class="iconbtn iconbtn--sm" type="button" id="btnList" aria-label="List view" aria-pressed="false"><svg class="icon icon-sm"><use href="#i-list"/></svg></button>
+                <button class="iconbtn" type="button" aria-label="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+                <button class="iconbtn" type="button" aria-label="Add book" style="color:var(--accent)"><svg class="icon"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+
+            <div class="shelf-body">
+              <div class="shelf-items view-grid" id="shelfItems">
+
+                <div class="shelf-grid">
+                  <div class="bcard">
+                    <div class="cover cover--aow"><span class="corner-badge">✦ 8/12</span><span class="ct">The Art of War</span><span class="ca">Sun Tzu</span></div>
+                    <div class="bt">The Art of War</div>
+                    <div class="ba">Sun Tzu</div>
+                    <div class="bar"><i style="--v:54%"></i></div>
+                    <div class="bp"><span>54%</span><em>Ch. 3 of 13</em></div>
+                  </div>
+                  <div class="bcard">
+                    <div class="cover cover--med"><span class="ct">Meditations</span><span class="ca">Marcus Aurelius</span></div>
+                    <div class="bt">Meditations</div>
+                    <div class="ba">Marcus Aurelius</div>
+                    <div class="bar"><i style="--v:12%"></i></div>
+                    <div class="bp"><span>12%</span><span>Ch. 1 of 12</span></div>
+                  </div>
+                  <div class="bcard">
+                    <div class="cover cover--wal"><span class="ct">Walden</span><span class="ca">H. D. Thoreau</span></div>
+                    <div class="bt">Walden</div>
+                    <div class="ba">Henry David Thoreau</div>
+                    <div class="bar"><i style="--v:0%"></i></div>
+                    <div class="bp"><span>New</span><span>18 chapters</span></div>
+                  </div>
+                  <div class="bcard">
+                    <div class="cover cover--yel"><span class="corner-badge warn">⚠ 2 pages</span><span class="ct">The Yellow Wallpaper</span><span class="ca">C. P. Gilman</span></div>
+                    <div class="bt">The Yellow Wallpaper</div>
+                    <div class="ba">Charlotte Perkins Gilman</div>
+                    <div class="bar"><i style="--v:100%"></i></div>
+                    <div class="bp"><span>100%</span><span>Finished</span></div>
+                  </div>
+                </div>
+
+                <div class="shelf-list">
+                  <div class="srow">
+                    <div class="thumb cover--aow"></div>
+                    <div class="meta"><span class="t">The Art of War</span><span class="s">Sun Tzu · <span style="color:var(--accent);font-weight:600">✦ 8 / 13 briefs</span></span><div class="bar bar--2"><i style="--v:54%"></i></div></div>
+                    <svg class="icon icon-sm chev"><use href="#i-chev"/></svg>
+                  </div>
+                  <div class="srow">
+                    <div class="thumb cover--med"></div>
+                    <div class="meta"><span class="t">Meditations</span><span class="s">Marcus Aurelius · 12 chapters</span><div class="bar bar--2"><i style="--v:12%"></i></div></div>
+                    <svg class="icon icon-sm chev"><use href="#i-chev"/></svg>
+                  </div>
+                  <div class="srow">
+                    <div class="thumb cover--wal"></div>
+                    <div class="meta"><span class="t">Walden</span><span class="s">H. D. Thoreau · 18 chapters</span><div class="bar bar--2"><i style="--v:0%"></i></div></div>
+                    <svg class="icon icon-sm chev"><use href="#i-chev"/></svg>
+                  </div>
+                  <div class="srow">
+                    <div class="thumb cover--yel"></div>
+                    <div class="meta"><span class="t">The Yellow Wallpaper</span><span class="s">C. P. Gilman · <span style="color:var(--sem-warning);font-weight:600">⚠ 2 pages to review</span></span><div class="bar bar--2"><i style="--v:100%"></i></div></div>
+                    <svg class="icon icon-sm chev"><use href="#i-chev"/></svg>
+                  </div>
+                </div>
+
+              </div>
+
+              <div class="job-card">
+                <div class="rowline">
+                  <span class="mini-spin"></span>
+                  <span>Converting Walden</span>
+                  <span class="spacer"></span>
+                  <span class="muted">42 / 312</span>
+                </div>
+                <div class="bar"><i style="--v:13%"></i></div>
+                <div class="sub"><span>≈ 4 min left · ~$0.45</span><button type="button">Cancel</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-caption"><b>02 · Shelf</b> — grid / list toggle &amp; conversion job</p>
+      </div>
+
+      <!-- ===== READER ===== -->
+      <div class="phone">
+        <div class="phone-body">
+          <div class="phone-screen reader-screen">
+            <div class="statusbar"><span>9:41</span><span class="icons"><svg class="icon icon-sm" style="width:18px;height:12px"><use href="#i-signal"/></svg><svg class="icon icon-sm" style="width:17px;height:13px"><use href="#i-wifi"/></svg><svg class="icon icon-sm" style="width:24px;height:12px"><use href="#i-batt"/></svg></span></div>
+
+            <div class="r-top">
+              <button class="iconbtn iconbtn--sm" type="button" aria-label="Back to library"><svg class="icon"><use href="#i-back"/></svg></button>
+              <div class="ttl"><b>The Art of War</b><span>Ch. 3 · Laying Plans</span></div>
+              <button class="iconbtn iconbtn--sm" type="button" aria-label="Table of contents"><svg class="icon"><use href="#i-list"/></svg></button>
+              <button class="iconbtn iconbtn--sm" type="button" aria-label="Text settings"><svg class="icon"><use href="#i-aa"/></svg></button>
+            </div>
+
+            <div class="flip-scene">
+              <div class="flip-stage" id="flipStage" role="button" tabindex="0" aria-label="Page 4 of 18. Tap to flip between full text and chapter brief.">
+                <!-- BASE: brief page -->
+                <div class="rpage flip-base">
+                  <div class="r-eyebrow" style="margin-bottom:8px">Chapter 3 · Brief</div>
+                  <div class="r-chapter" style="font-size:25px;line-height:30px;margin-bottom:10px">Laying Plans</div>
+                  <div class="brief-meta"><span class="badge badge--ok"><svg class="icon icon-sm"><use href="#i-check"/></svg>Brief</span><span class="t-caption">7 min read → 45 sec</span></div>
+                  <div class="brief-tldr"><b>TL;DR</b>War is decided before armies meet — by five constant factors and seven measures of comparison.</div>
+                  <div class="brief-h">Key points</div>
+                  <ul class="brief-list">
+                    <li>The five factors: Moral Law, Heaven, Earth, the Commander, Method &amp; discipline.</li>
+                    <li>Compare both sides across seven questions before committing.</li>
+                    <li>All warfare is based on deception; appear weak when strong.</li>
+                    <li>Victory belongs to the general who has calculated most at the temple.</li>
+                  </ul>
+                  <blockquote class="brief-quote">"All warfare is based on deception."<cite>— Chapter 3 · Laying Plans</cite></blockquote>
+                  <div class="brief-terms"><span class="chip chip--sm">Moral Law</span><span class="chip chip--sm">Heaven</span><span class="chip chip--sm">Method</span></div>
+                  <div class="brief-link">→ Read the full chapter</div>
+                </div>
+
+                <!-- LEAF: full text page -->
+                <div class="rpage flip-leaf">
+                  <div class="r-eyebrow">Chapter 3</div>
+                  <div class="r-chapter">Laying Plans</div>
+                  <div class="r-rule"></div>
+                  <div class="reading-text">
+                    <p>Sun Tzu said: The art of war is of vital importance to the State. It is a matter of life and death, a road either to safety or to ruin. Hence it is a subject of inquiry which can on no account be neglected.</p>
+                    <p>The art of war is governed by five constant factors, all of which must be taken into account. These are: the Moral Law; Heaven; Earth; the Commander; Method and discipline.</p>
+                    <p>The Moral Law causes the people to be in complete accord with their ruler, so that they will follow him regardless of their lives, undismayed by any danger.</p>
+                  </div>
+                </div>
+              </div>
+              <span class="flip-hint" id="flipHint">Tap page to flip →</span>
+            </div>
+
+            <div class="r-foot">
+              <div class="rowline"><span>4 of 18</span><span class="spacer"></span><span>27%</span></div>
+              <div class="bar bar--2"><i style="--v:27%"></i></div>
+              <div class="seg seg--accent" role="group" aria-label="Reading view">
+                <button type="button" aria-pressed="true">Full text</button>
+                <button type="button" aria-pressed="false"><svg class="icon icon-sm" style="width:13px;height:13px"><use href="#i-spark"/></svg>Briefs</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-caption"><b>03 · Reader</b> — tap the page to flip to the brief edition</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= SHEETS ======================= -->
+  <section class="section">
+    <div class="eyebrow">06 · Sheets</div>
+    <h2 class="sec-title">Typography &amp; Summarise</h2>
+    <p class="sec-desc">Try the controls on the left — the preview paragraph and the page theme respond live.</p>
+
+    <div class="grid2" style="margin-top:20px;align-items:start">
+
+      <!-- Typography sheet -->
+      <div class="sheet" style="max-width:400px">
+        <div class="grabber"></div>
+        <div class="sheet-title"><h4>Reading</h4><button class="iconbtn iconbtn--sm" type="button" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button></div>
+
+        <div class="sheet-block" style="border-top:0;padding-top:0">
+          <div class="sl"><span>Theme</span></div>
+          <div class="theme-swatches">
+            <button class="tsw" type="button" data-sw="paper" aria-pressed="true"><span class="sw">Aa</span>Paper</button>
+            <button class="tsw" type="button" data-sw="sepia" aria-pressed="false"><span class="sw">Aa</span>Sepia</button>
+            <button class="tsw" type="button" data-sw="night" aria-pressed="false"><span class="sw">Aa</span>Night</button>
+          </div>
+        </div>
+
+        <div class="sheet-block">
+          <div class="sl"><span>Typeface</span></div>
+          <div class="font-tabs" id="fontTabs">
+            <button class="font-tab" type="button" data-font="literata" aria-pressed="true">Literata</button>
+            <button class="font-tab" type="button" data-font="source" aria-pressed="false">Source</button>
+            <button class="font-tab" type="button" data-font="inter" aria-pressed="false">Inter</button>
+          </div>
+        </div>
+
+        <div class="sheet-block">
+          <div class="sl"><span>Text size</span><output id="sheetSizeOut">17 px</output></div>
+          <input class="range" id="sheetSize" type="range" min="15" max="24" value="17" aria-label="Text size">
+          <div class="sl" style="margin-top:6px"><span>Line height</span><output id="sheetLhOut">1.60</output></div>
+          <input class="range" id="sheetLh" type="range" min="130" max="190" value="160" aria-label="Line height">
+          <div class="preview-box" id="previewBox" data-font="literata">
+            <p id="previewText">The art of war is governed by five constant factors, all of which must be taken into account.</p>
+          </div>
+        </div>
+
+        <div class="sheet-block">
+          <label class="switch-row" style="margin-bottom:2px"><span>Justify text</span><span class="switch"><input type="checkbox"><span class="track"></span></span></label>
+          <label class="switch-row"><span>Hyphenate</span><span class="switch"><input type="checkbox" checked><span class="track"></span></span></label>
+        </div>
+
+        <div class="sheet-block">
+          <div class="sl"><span>Page turn</span></div>
+          <div class="seg seg--fill seg--accent" role="group" aria-label="Page turn style">
+            <button type="button" aria-pressed="true">Flip</button>
+            <button type="button" aria-pressed="false">Slide</button>
+            <button type="button" aria-pressed="false">Off</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summarise sheet (progress state) -->
+      <div class="sheet" style="max-width:400px">
+        <div class="grabber"></div>
+        <div class="sheet-title"><h4><span style="display:inline-flex;vertical-align:-2px;color:var(--accent);margin-right:6px"><svg class="icon icon-sm"><use href="#i-spark"/></svg></span>Summarise this book</h4><button class="iconbtn iconbtn--sm" type="button" aria-label="Close"><svg class="icon"><use href="#i-x"/></svg></button></div>
+
+        <div class="sumbox">
+          <div class="estimate"><span>13 chapters · ~148k tokens<br><span class="muted" style="font-size:11px">deepseek-flash · thinking off</span></span><b>≈ $0.04</b></div>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px">
+            <div class="chapter-row done"><span class="st"><svg class="icon icon-sm" style="width:11px;height:11px"><use href="#i-check"/></svg></span><span class="nm">1 · Laying Plans</span><span class="rs">done</span></div>
+            <div class="chapter-row done"><span class="st"><svg class="icon icon-sm" style="width:11px;height:11px"><use href="#i-check"/></svg></span><span class="nm">2 · Waging War</span><span class="rs">done</span></div>
+            <div class="chapter-row now"><span class="st"><span class="mini-spin" style="width:11px;height:11px;border-width:1.5px"></span></span><span class="nm">3 · Attack by Stratagem</span><span class="rs">converting…</span></div>
+            <div class="chapter-row"><span class="st">4</span><span class="nm">4 · Tactical Dispositions</span><span class="rs">queued</span></div>
+            <div class="chapter-row"><span class="st">5</span><span class="nm">5 · Energy</span><span class="rs">queued</span></div>
+          </div>
+          <div class="bar" style="margin-top:6px"><i style="--v:23%"></i></div>
+          <div class="rowline" style="margin-top:2px">
+            <span class="hint">Only chapter text is sent to DeepSeek.</span><span class="spacer"></span>
+            <button class="btn btn--ghost btn--sm" type="button">Cancel</button>
+          </div>
+        </div>
+
+        <div class="sheet-block" style="margin-top:14px">
+          <div class="sl"><span>Before you start</span></div>
+          <div class="stack-sm">
+            <button class="btn btn--primary btn--block" type="button" id="sumBtn"><svg class="icon icon-sm"><use href="#i-spark"/></svg>Summarise 11 remaining chapters</button>
+            <p class="hint" style="text-align:center">Cached chapters are skipped and cost nothing.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= BRIEF PAGE ELEMENT ======================= -->
+  <section class="section">
+    <div class="eyebrow">07 · Summary edition</div>
+    <h2 class="sec-title">The chapter brief is a page, not a chat bubble</h2>
+    <div class="grid2" style="margin-top:20px;align-items:start">
+      <div class="panel">
+        <div class="cap">Brief page elements</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+          <span class="badge badge--ok"><svg class="icon icon-sm"><use href="#i-check"/></svg>Brief</span>
+          <span class="chip chip--sm">14 min read → 1 min</span>
+          <span class="chip chip--sm">✦ from Chapter 4</span>
+        </div>
+        <div class="brief-tldr"><b>TL;DR</b>Every habit runs on a loop — cue, craving, response, reward — and behaviour changes when you redesign the loop.</div>
+        <div class="brief-h">Key points</div>
+        <ul class="brief-list">
+          <li>Small habits compound; 1% better every day is 37× better in a year.</li>
+          <li>Systems beat goals: you fall to the level of your systems.</li>
+          <li>Make good habits obvious, attractive, easy and satisfying.</li>
+        </ul>
+        <blockquote class="brief-quote">"You do not rise to the level of your goals. You fall to the level of your systems."<cite>— verified against the chapter text · block 4:17</cite></blockquote>
+        <div class="brief-terms"><span class="chip chip--sm">cue</span><span class="chip chip--sm">craving</span><span class="chip chip--sm">response</span><span class="chip chip--sm">reward</span></div>
+        <div style="margin-top:16px"><a href="#" onclick="return false" style="color:var(--accent);font-weight:600;font-size:14px;text-decoration:none">→ Read the full chapter</a></div>
+      </div>
+
+      <div class="panel">
+        <div class="cap">Reading view toggle &amp; book states</div>
+        <div class="stack">
+          <div class="seg seg--fill seg--accent" role="group" aria-label="Reading view demo">
+            <button type="button" aria-pressed="true">Full text</button>
+            <button type="button" aria-pressed="false"><svg class="icon icon-sm" style="width:13px;height:13px"><use href="#i-spark"/></svg>Briefs</button>
+          </div>
+          <div class="seg seg--fill" role="group" aria-label="Book filter demo">
+            <button type="button" aria-pressed="true">All</button>
+            <button type="button" aria-pressed="false">Reading</button>
+            <button type="button" aria-pressed="false">Finished</button>
+          </div>
+          <div class="notice" style="border-left-color:var(--sem-info);background:color-mix(in srgb,var(--sem-info) 9%,var(--surface));border-color:color-mix(in srgb,var(--sem-info) 26%,transparent)">
+            <svg class="icon icon-sm" style="color:var(--sem-info)"><use href="#i-spark"/></svg>
+            <div><strong>Summaries are cached locally</strong>Changing topic isn't a thing you need — re-opening a book never re-spends tokens. Re-run only when you change the model or prompt.</div>
+          </div>
+          <div class="rowline" style="gap:10px;flex-wrap:wrap">
+            <button class="btn btn--secondary btn--sm" type="button"><svg class="icon icon-sm"><use href="#i-spark"/></svg>Summarise</button>
+            <button class="btn btn--ghost btn--sm" type="button"><svg class="icon icon-sm"><use href="#i-eye"/></svg>View original page</button>
+            <button class="btn btn--ghost btn--sm" type="button">Book details</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= BURMESE TRANSLATION ======================= -->
+  <section class="section">
+    <div class="eyebrow">08 · Burmese translation</div>
+    <h2 class="sec-title">Tap-to-translate — EN → မြန်မာ</h2>
+    <p class="sec-desc">Paragraph on-demand. One toggle pill turns on Burmese mode; then tap any paragraph to reveal an inline AI-draft translation below it. Tap the card again to hide. Try it on the sample page.</p>
+
+    <div class="grid2" style="margin-top:20px;align-items:start">
+
+      <!-- interactive sample page -->
+      <div class="tr-demo" id="trDemo">
+        <div class="tr-head">
+          <div>
+            <div class="r-eyebrow" style="margin-bottom:2px">Chapter 3</div>
+            <div class="r-chapter" style="font-size:23px;line-height:28px;margin:0">Laying Plans</div>
+          </div>
+          <button class="tr-pill" id="trPill" type="button" aria-pressed="false" aria-label="Toggle Burmese mode">EN→<span class="my">မြန်မာ</span></button>
+        </div>
+
+        <div class="tr-item" data-state="idle" data-cached="true">
+          <p class="tr-src">Sun Tzu said: The art of war is of vital importance to the State. It is a matter of life and death, a road either to safety or to ruin.<svg class="icon icon-sm tr-cue" aria-hidden="true"><use href="#i-spark"/></svg></p>
+          <div class="tr-card tr-card--load" aria-hidden="true">
+            <div class="tr-skel"><i style="width:94%"></i><i style="width:88%"></i><i style="width:56%"></i></div>
+            <div class="tr-cap"><span class="mini-spin" style="width:11px;height:11px;border-width:1.5px"></span> Translating this paragraph…</div>
+          </div>
+          <div class="tr-card tr-card--res" role="note" aria-label="Burmese translation">
+            <p class="tr-my" lang="my">ဆွန်ဇုက ဤသို့ဆို၏ — စစ်ပညာသည် နိုင်ငံတော်အတွက် အလွန်အရေးကြီးသည်။ ယင်းသည် အသက်နှင့် သေခြင်းကို ဆုံးဖြတ်ရာ လမ်းစဉ်ဖြစ်ပြီး ဘေးကင်းရာသို့ သို့မဟုတ် ပျက်စီးရာသို့ ပို့ဆောင်နိုင်သည်။ ထို့ကြောင့် မည်သည့်အခါမျှ လျစ်လျူရှု၍ မရပါ။</p>
+            <div class="tr-cap"><span class="sp">✦</span> AI draft · cached · tap to hide</div>
+          </div>
+        </div>
+
+        <div class="tr-item" data-state="idle">
+          <p class="tr-src">The art of war is governed by five constant factors, all of which must be taken into account: the Moral Law; Heaven; Earth; the Commander; Method and discipline.<svg class="icon icon-sm tr-cue" aria-hidden="true"><use href="#i-spark"/></svg></p>
+          <div class="tr-card tr-card--load" aria-hidden="true">
+            <div class="tr-skel"><i style="width:94%"></i><i style="width:88%"></i><i style="width:56%"></i></div>
+            <div class="tr-cap"><span class="mini-spin" style="width:11px;height:11px;border-width:1.5px"></span> Translating this paragraph…</div>
+          </div>
+          <div class="tr-card tr-card--res" role="note" aria-label="Burmese translation">
+            <p class="tr-my" lang="my">စစ်ပညာကို အခြေခံအချက်ငါးရပ်ဖြင့် အုပ်ချုပ်သည်။ ယင်းတို့အားလုံးကို ထည့်သွင်းစဉ်းစားရမည်။ ယင်းတို့မှာ ကိုယ်ကျင့်တရား၊ ကောင်းကင်၊ မြေကြီး၊ စစ်ဗိုလ်ချုပ်နှင့် စည်းမျဉ်းစည်းကမ်းတို့ ဖြစ်သည်။</p>
+            <div class="tr-cap"><span class="sp">✦</span> AI draft · cached · tap to hide</div>
+          </div>
+        </div>
+
+        <p class="hint" style="margin-top:12px" id="trStatus">Mode off — tap the pill to turn Burmese mode on.</p>
+      </div>
+
+      <!-- state specimens -->
+      <div class="stack" style="max-width:440px">
+        <div class="state-card">
+          <div class="sc-cap">Mode hint pill (fades after first use)</div>
+          <span class="tr-hint"><svg class="icon icon-sm" style="width:14px;height:14px"><use href="#i-spark"/></svg>Tap a paragraph to translate · swipe to turn pages</span>
+        </div>
+
+        <div class="state-card">
+          <div class="sc-cap">Loading card — shimmer, no reflow yet</div>
+          <div class="tr-card is-static" style="margin-top:0">
+            <div class="tr-skel"><i style="width:94%"></i><i style="width:88%"></i><i style="width:56%"></i></div>
+            <div class="tr-cap"><span class="mini-spin" style="width:11px;height:11px;border-width:1.5px"></span> Translating this paragraph…</div>
+          </div>
+        </div>
+
+        <div class="state-card">
+          <div class="sc-cap">Error + retry</div>
+          <div class="tr-card tr-card--error is-static" style="margin-top:0">
+            <div class="tr-err"><svg class="icon icon-sm"><use href="#i-warn"/></svg>Couldn't translate this paragraph</div>
+            <button class="tr-retry" type="button"><svg class="icon icon-sm" style="width:13px;height:13px"><use href="#i-spark"/></svg>Retry</button>
+          </div>
+        </div>
+
+        <div class="state-card">
+          <div class="sc-cap">Burmese typography</div>
+          <p class="tr-my" lang="my" style="font-size:16px;margin-bottom:8px">မြန်မာစာကို သက်တောင့်သက်သာ ဖတ်ရှုနိုင်ရန်</p>
+          <div class="tr-notes">
+            <span class="chip chip--sm">Noto Sans Myanmar</span>
+            <span class="chip chip--sm">17 px / 1.95</span>
+            <span class="chip chip--sm">lang="my"</span>
+            <span class="chip chip--sm">no hyphen · no drop cap</span>
+          </div>
+        </div>
+
+        <div class="state-card">
+          <div class="sc-cap">Request facts</div>
+          <p class="hint" style="line-height:20px"><b style="color:var(--ink)">One tap = one paragraph.</b> deepseek-flash · thinking off · temperature 0.2 · json_object → <code>{ "translation": "…" }</code>. Cached in IndexedDB by <code>sha256(source text)</code> — about $0.0002–$0.0008 per tap, never charged twice. Every card carries the <b style="color:var(--ink)">AI draft</b> caption.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Reflow · design preview v2 — Ink &amp; Paper, Literata + Inter + Noto Sans Myanmar, accent #2F5D8A</span>
+    <span>tokens live in CSS variables · themes: paper / sepia / night</span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  var root = document.documentElement;
+
+  /* ---------- theme switching ---------- */
+  var themeBtns = document.querySelectorAll('[data-theme-btn]');
+  var swBtns = document.querySelectorAll('.tsw');
+  function setTheme(name){
+    root.setAttribute('data-theme', name);
+    themeBtns.forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.themeBtn === name)); });
+    swBtns.forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.sw === name)); });
+  }
+  themeBtns.forEach(function(b){ b.addEventListener('click', function(){ setTheme(b.dataset.themeBtn); }); });
+  swBtns.forEach(function(b){ b.addEventListener('click', function(){ setTheme(b.dataset.sw); }); });
+
+  /* ---------- shelf grid/list toggle ---------- */
+  var items = document.getElementById('shelfItems');
+  var btnGrid = document.getElementById('btnGrid');
+  var btnList = document.getElementById('btnList');
+  function setView(v){
+    items.classList.toggle('view-list', v === 'list');
+    items.classList.toggle('view-grid', v === 'grid');
+    btnGrid.setAttribute('aria-pressed', String(v === 'grid'));
+    btnList.setAttribute('aria-pressed', String(v === 'list'));
+  }
+  btnGrid.addEventListener('click', function(){ setView('grid'); });
+  btnList.addEventListener('click', function(){ setView('list'); });
+
+  /* ---------- reader flip demo ---------- */
+  var stage = document.getElementById('flipStage');
+  function flip(){ stage.classList.toggle('is-flipped'); }
+  stage.addEventListener('click', flip);
+  stage.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); flip(); } });
+
+  /* ---------- key reveal ---------- */
+  var keyInput = document.getElementById('keyInput');
+  var revealBtn = document.getElementById('revealBtn');
+  revealBtn.addEventListener('click', function(){
+    var show = keyInput.type === 'password';
+    keyInput.type = show ? 'text' : 'password';
+    revealBtn.setAttribute('aria-pressed', String(show));
+    revealBtn.setAttribute('aria-label', show ? 'Hide key' : 'Show key');
+  });
+
+  /* ---------- typography sheet preview ---------- */
+  var sheetSize = document.getElementById('sheetSize');
+  var sheetLh = document.getElementById('sheetLh');
+  var sizeOut = document.getElementById('sheetSizeOut');
+  var lhOut = document.getElementById('sheetLhOut');
+  var previewBox = document.getElementById('previewBox');
+  function pct(el){ return ((el.value - el.min) / (el.max - el.min)) * 100 + '%'; }
+  function paint(el){ el.style.setProperty('--fill', pct(el)); }
+  sheetSize.addEventListener('input', function(){
+    sizeOut.textContent = sheetSize.value + ' px';
+    previewBox.style.setProperty('--preview-size', sheetSize.value + 'px');
+    paint(sheetSize);
+  });
+  sheetLh.addEventListener('input', function(){
+    var lh = (sheetLh.value / 100).toFixed(2);
+    lhOut.textContent = lh;
+    previewBox.style.setProperty('--preview-lh', lh);
+    paint(sheetLh);
+  });
+  var mainSize = document.getElementById('sizeRange');
+  var sizeOut2 = document.getElementById('sizeOut');
+  if(mainSize){
+    mainSize.addEventListener('input', function(){ sizeOut2.textContent = mainSize.value + ' px'; paint(mainSize); });
+    paint(mainSize);
+  }
+  paint(sheetSize); paint(sheetLh);
+
+  var fontTabs = document.getElementById('fontTabs').querySelectorAll('.font-tab');
+  fontTabs.forEach(function(t){
+    t.addEventListener('click', function(){
+      fontTabs.forEach(function(x){ x.setAttribute('aria-pressed', String(x === t)); });
+      previewBox.setAttribute('data-font', t.dataset.font);
+    });
+  });
+
+  /* ---------- segmented demo controls ---------- */
+  document.querySelectorAll('.seg').forEach(function(seg){
+    if(seg.id === 'themeSeg') return;
+    seg.querySelectorAll('button').forEach(function(b){
+      b.addEventListener('click', function(){
+        seg.querySelectorAll('button').forEach(function(x){ x.setAttribute('aria-pressed', String(x === b)); });
+      });
+    });
+  });
+
+  /* ---------- Burmese translate demo ---------- */
+  var trDemo = document.getElementById('trDemo');
+  var trPill = document.getElementById('trPill');
+  var trStatus = document.getElementById('trStatus');
+  if (trDemo && trPill) {
+    var trItems = trDemo.querySelectorAll('.tr-item');
+    function setTr(it, s){ it.dataset.state = s; }
+    trPill.addEventListener('click', function(){
+      var on = !trDemo.classList.contains('is-mode');
+      trDemo.classList.toggle('is-mode', on);
+      trPill.setAttribute('aria-pressed', String(on));
+      trItems.forEach(function(it){
+        clearTimeout(it._t); it._t = null;
+        if (on) { setTr(it, it.dataset.cached === 'true' ? 'shown' : 'idle'); }
+        else { setTr(it, 'idle'); }
+      });
+      trStatus.textContent = on
+        ? 'Burmese mode on — tap a dotted paragraph to translate it. Swipe (or tap the margins) to turn pages.'
+        : 'Mode off — tap the pill to turn Burmese mode on.';
+    });
+    trItems.forEach(function(it){
+      it.addEventListener('click', function(){
+        if (!trDemo.classList.contains('is-mode')) return;
+        var s = it.dataset.state;
+        if (s === 'idle') {
+          setTr(it, 'loading');
+          it._t = setTimeout(function(){ setTr(it, 'shown'); it._t = null; }, 1200);
+        } else if (s === 'shown') {
+          setTr(it, 'hidden');
+        } else if (s === 'hidden') {
+          setTr(it, 'shown');
+        }
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

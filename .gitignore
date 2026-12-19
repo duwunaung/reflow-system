@@ -1,0 +1,22 @@
+# dependencies
+node_modules
+
+# env files (keep the example)
+.env
+.env.*
+!.env.example
+
+# build output
+dist
+dist-ssr
+*.local
+
+# PWA dev service worker files
+dev-dist
+
+# logs / editor
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
