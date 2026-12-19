@@ -1,6 +1,6 @@
 import { chatCompletion, parseJsonObject } from '../ai/chat'
 import { AiError } from '../ai/deepseek'
-import { IS_MOCK_AI } from '../config'
+import { DICTIONARY_AI_TIMEOUT_MS, IS_MOCK_AI } from '../config'
 import { getDb } from '../library/db'
 
 export interface AiWordEntry {
@@ -13,6 +13,7 @@ export interface AiWordEntry {
 
 export interface AiWordLookupOptions {
   apiKey: string
+  baseUrl?: string
   signal?: AbortSignal
 }
 
@@ -28,6 +29,25 @@ Example: {"word":"light","pos":"n","meanings":["အလင်း","မီး"]}`
 
 function cacheKey(word: string): string {
   return `ai:${word.toLowerCase()}`
+}
+
+/** Abortable delay for the demo-mode sample lookup. */
+function mockDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'))
+      return
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 export async function getCachedAiWord(word: string): Promise<AiWordEntry | undefined> {
@@ -62,8 +82,7 @@ export async function lookupWordWithAI(
   if (cached) return { ...cached, cached: true }
 
   if (IS_MOCK_AI) {
-    await new Promise((resolve) => window.setTimeout(resolve, 480))
-    if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    await mockDelay(480, options.signal)
     // Demo mode: no network, no caching (so switching to real mode later starts clean).
     return { word: word.toLowerCase(), pos: 'n', meanings: [MOCK_NOTE], demo: true, cached: false }
   }
@@ -72,6 +91,7 @@ export async function lookupWordWithAI(
   try {
     content = await chatCompletion({
       apiKey: options.apiKey,
+      baseUrl: options.baseUrl,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: `Word: "${word}"\nSentence: "${sentence}"` },
@@ -81,9 +101,12 @@ export async function lookupWordWithAI(
       json: true,
       thinking: 'disabled',
       signal: options.signal,
+      timeoutMs: DICTIONARY_AI_TIMEOUT_MS,
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
+      // Caller cancelled (card closed / new lookup) → keep it an AbortError so the UI ignores it.
+      if (options.signal?.aborted) throw error
       throw new AiError('timeout', 'DeepSeek took too long to answer. Try again.')
     }
     throw error

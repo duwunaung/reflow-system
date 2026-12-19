@@ -66,7 +66,7 @@ On GitHub Pages: repo **Settings → Secrets and variables → Actions → Varia
    - **Add a book** accepts `.pdf` and `.epub`
    - Remove book (× on the cover → confirm sheet) deletes the book, its progress and its briefs
    - Balance chip + **Settings** icon (sliders) in the header; zero-balance / balance-error notices on the home screen
-   - **Settings is its own screen** (back arrow returns to the library): Connection card (masked key, remember state, balance + refresh, endpoint override in real mode, Demo mode / Key valid badge), theme switcher (Paper / Sepia / Night), Disconnect + privacy note. Nothing about the connection is shown on the home shelf.
+   - **Settings is its own screen** (back arrow returns to the library): Connection card (masked key, remember state, balance + refresh, endpoint override in real mode — HTTPS only except localhost, used by every DeepSeek call: balance, conversion, briefs and word lookups, Demo mode / Key valid badge), theme switcher (Paper / Sepia / Night), Disconnect + privacy note. Nothing about the connection is shown on the home shelf.
 3. **EPUB import (on-device, no AI)** — `fflate` unzip → DRM check (`META-INF/encryption.xml`) → OPF metadata/spine/manifest → `nav.xhtml` / NCX table of contents → XHTML walked into `paragraph / heading / listItem / quote` blocks (text only, never raw HTML) → cover extracted and downscaled. Chapters keep the book's real titles.
 4. **PDF → BookDoc with DeepSeek Vision** (`src/convert/`, lazy-loaded `pdfjs-dist`)
    - Select PDF → confirm sheet shows page count, chapter detection (PDF outline → model chapter hints → automatic ~10-page parts), rough cost/time estimate (`deepseek-flash`, 1,024 image tokens + prompt per page; 3 pages in parallel)

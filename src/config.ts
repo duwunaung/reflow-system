@@ -34,5 +34,10 @@ export const THEME_META: Record<ThemeName, { label: string; themeColor: string }
   night: { label: 'Night', themeColor: '#0F1216' },
 }
 
-/** Network timeout for key validation and balance checks. */
+/** Network timeouts — every DeepSeek call is bounded so a stalled request can never hang the UI. */
 export const BALANCE_TIMEOUT_MS = 15_000
+export const DICTIONARY_AI_TIMEOUT_MS = 30_000
+export const CONVERSION_PAGE_TIMEOUT_MS = 90_000
+export const SUMMARY_TIMEOUT_MS = 120_000
+/** Fallback for chat calls that do not pass their own timeout. */
+export const CHAT_DEFAULT_TIMEOUT_MS = 120_000

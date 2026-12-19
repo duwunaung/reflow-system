@@ -1,6 +1,6 @@
 import { chatCompletion, parseJsonObject } from '../ai/chat'
 import { AiError } from '../ai/deepseek'
-import { DEFAULT_MODEL, IS_MOCK_AI } from '../config'
+import { DEFAULT_MODEL, IS_MOCK_AI, SUMMARY_TIMEOUT_MS } from '../config'
 import type { BookDoc, Section } from '../book/types'
 import {
   SUMMARY_PROMPT_VERSION,
@@ -188,6 +188,7 @@ export async function summarizeSection(
         json: true,
         thinking: 'disabled',
         signal: options.signal,
+        timeoutMs: SUMMARY_TIMEOUT_MS,
       })
       const parsed = parseJsonObject(content)
       const brief = buildBriefFromParsed(section, parsed)

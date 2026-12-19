@@ -1,4 +1,5 @@
 import { chatCompletion, parseJsonObject, type ChatContentPart } from '../ai/chat'
+import { CONVERSION_PAGE_TIMEOUT_MS } from '../config'
 import { htmlToBlocks, type RawBlock } from './html'
 import { PDF_CONVERT_SYSTEM_PROMPT, buildPagePrompt } from './prompt'
 
@@ -43,6 +44,7 @@ export async function convertPageWithVision(params: VisionPageParams): Promise<V
     json: true,
     thinking: 'disabled',
     signal: params.signal,
+    timeoutMs: CONVERSION_PAGE_TIMEOUT_MS,
   })
 
   const parsed = parseJsonObject(raw)

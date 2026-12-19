@@ -58,11 +58,62 @@ export function clearKey(): void {
   }
 }
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1'])
+
+function isLocalHostname(hostname: string): boolean {
+  return LOCAL_HOSTNAMES.has(hostname.toLowerCase().replace(/^\[|\]$/g, ''))
+}
+
+function hasScheme(value: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value)
+}
+
+/** URL accepts spaces in hosts by percent-encoding them — reject anything that isn't a clean hostname. */
+function hasBadHost(url: URL): boolean {
+  return !url.hostname || /[%\s]/.test(url.hostname)
+}
+
+/** Local proxy addresses default to http; any remote host defaults to https. */
+function withDefaultScheme(value: string): string {
+  if (hasScheme(value)) return value
+  const authority = value.split('/')[0]
+  const host = authority.startsWith('[') ? authority.slice(0, authority.indexOf(']') + 1) : authority.split(':')[0]
+  return `${isLocalHostname(host) ? 'http' : 'https'}://${value}`
+}
+
+/** Returns a user-facing problem when the endpoint is invalid or would send the key in cleartext. */
+export function describeBaseUrlError(raw: string): string | null {
+  const value = raw.trim()
+  if (!value) return null // empty resets to the default endpoint
+  let url: URL
+  try {
+    url = new URL(withDefaultScheme(value))
+  } catch {
+    return 'Enter a valid URL, e.g. https://api.deepseek.com'
+  }
+  if (hasBadHost(url)) return 'Enter a valid URL, e.g. https://api.deepseek.com'
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return 'Only http:// and https:// endpoints are supported.'
+  }
+  if (url.protocol === 'http:' && !isLocalHostname(url.hostname)) {
+    return 'Use https:// — your key is only sent over HTTPS (http:// is allowed for localhost only).'
+  }
+  return null
+}
+
 export function normalizeBaseUrl(raw: string): string {
   const value = raw.trim().replace(/\/+$/, '')
   if (!value) return DEFAULT_BASE_URL
-  if (!/^https?:\/\//i.test(value)) return `https://${value}`
-  return value
+  try {
+    const url = new URL(withDefaultScheme(value))
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return DEFAULT_BASE_URL
+    if (hasBadHost(url)) return DEFAULT_BASE_URL
+    // Never send a key in cleartext to a remote host, even if an http:// value was stored earlier.
+    if (url.protocol === 'http:' && !isLocalHostname(url.hostname)) url.protocol = 'https:'
+    return url.toString().replace(/\/+$/, '')
+  } catch {
+    return DEFAULT_BASE_URL
+  }
 }
 
 export function getBaseUrl(): string {

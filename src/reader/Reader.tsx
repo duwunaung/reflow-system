@@ -11,7 +11,8 @@ import {
 import { THEMES, THEME_META, type ThemeName } from '../config'
 import type { BookDoc } from '../book/types'
 import { describeAiError } from '../ai/deepseek'
-import { loadBookProgress, saveBookProgress } from '../library/progress'
+import { getBaseUrl } from '../lib/storage'
+import { loadBookProgress, saveBookProgress, type BookProgressByView } from '../library/progress'
 import { getCachedAiWord, lookupWordWithAI } from '../dictionary/aiWord'
 import { loadDictionary, lookupWord, type DictionaryData } from '../dictionary/dictionary'
 import { wordAtPoint, type WordHit } from '../dictionary/hitTest'
@@ -513,12 +514,14 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
 
   const effectiveTurnStyle: TurnStyle = prefs.turnStyle === 'flip' && reducedMotion ? 'slide' : prefs.turnStyle
 
-  // Restore this book's saved position once.
+  // Restore this book's saved positions once (Full text and Briefs keep separate places).
   const [initialProgress] = useState(() => loadBookProgress(book.id))
+  const progressByViewRef = useRef<BookProgressByView>(initialProgress)
+  const measuredViewRef = useRef<'full' | 'brief' | null>(null)
   const [sectionIndex, setSectionIndex] = useState(() =>
-    clamp(initialProgress.sectionIndex, 0, Math.max(0, book.sections.length - 1)),
+    clamp(initialProgress.full.sectionIndex, 0, Math.max(0, book.sections.length - 1)),
   )
-  const [page, setPage] = useState(() => Math.max(0, initialProgress.page))
+  const [page, setPage] = useState(() => Math.max(0, initialProgress.full.page))
   const [pageCounts, setPageCounts] = useState<number[]>([])
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [fontEpoch, setFontEpoch] = useState(0)
@@ -549,9 +552,11 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const viewRef = useRef(view)
   viewRef.current = view
   const sumCancelRef = useRef(false)
+  const sumAbortRef = useRef<AbortController | null>(null)
   const dictRef = useRef<DictState | null>(null)
   dictRef.current = dict
   const lookupSeqRef = useRef(0)
+  const dictAbortRef = useRef<AbortController | null>(null)
   const longPressRef = useRef<{ timer: number; fired: boolean; pointerId: number } | null>(null)
   const dragRef = useRef<{
     pointerId: number
@@ -616,8 +621,11 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     const total = counts[si] ?? 1
     const previous = pageCountsRef.current
     const firstMeasure = previous.length === 0
+    // A view switch already restored that view's exact page — don't rescale it by the old ratio.
+    const viewChanged = measuredViewRef.current !== null && measuredViewRef.current !== view
+    measuredViewRef.current = view
     let nextPage: number
-    if (firstMeasure) {
+    if (firstMeasure || viewChanged) {
       nextPage = clamp(pageRef.current, 0, total - 1)
     } else {
       const oldTotal = previous[si] ?? 1
@@ -631,13 +639,15 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     }
   }, [box.w, box.h, prefs.font, prefs.fontSize, prefs.lineHeight, fontEpoch, sections, view])
 
-  // ---- persist reading position ---------------------------------------------
+  // ---- persist reading position (separately for Full text and Briefs) --------
   useEffect(() => {
     if (pageCounts.length === 0) return
     const total = pageCounts[sectionIndex] ?? 1
     const percent = Math.round(((sectionIndex + page / total) / sections.length) * 100)
-    saveBookProgress(book.id, { sectionIndex, page, percent })
-  }, [book.id, sectionIndex, page, pageCounts, sections.length])
+    const snapshot = { sectionIndex, page, percent }
+    progressByViewRef.current = { ...progressByViewRef.current, [view]: snapshot }
+    saveBookProgress(book.id, view, snapshot)
+  }, [book.id, view, sectionIndex, page, pageCounts, sections.length])
 
   // ---- chapter briefs: load from IndexedDB, generate via DeepSeek, switch edition ------
   useEffect(() => {
@@ -654,6 +664,8 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   useEffect(
     () => () => {
       sumCancelRef.current = true
+      sumAbortRef.current?.abort()
+      dictAbortRef.current?.abort()
       if (longPressRef.current) window.clearTimeout(longPressRef.current.timer)
     },
     [],
@@ -664,6 +676,9 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     const targets = book.sections.filter((section) => !briefsRef.current[section.id])
     if (targets.length === 0) return
     sumCancelRef.current = false
+    const controller = new AbortController()
+    sumAbortRef.current = controller
+    const baseUrl = getBaseUrl()
     setSumming(true)
     const queued: Record<string, 'queued'> = {}
     for (const section of targets) queued[section.id] = 'queued'
@@ -675,7 +690,11 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         if (!section) break
         setSumStatus((previous) => ({ ...previous, [section.id]: 'running' }))
         try {
-          const brief = await summarizeSection(book, section, { apiKey })
+          const brief = await summarizeSection(book, section, {
+            apiKey,
+            baseUrl,
+            signal: controller.signal,
+          })
           const next = { ...briefsRef.current, [section.id]: brief }
           briefsRef.current = next
           setBriefs(next)
@@ -686,11 +705,13 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
             return copy
           })
         } catch {
+          if (controller.signal.aborted || sumCancelRef.current) break
           setSumStatus((previous) => ({ ...previous, [section.id]: 'error' }))
         }
       }
     }
     await Promise.all([worker(), worker()])
+    if (sumAbortRef.current === controller) sumAbortRef.current = null
     setSumming(false)
     setSumStatus((previous) => {
       const next: Record<string, 'error'> = {}
@@ -704,15 +725,20 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
 
   const stopSummaries = useCallback(() => {
     sumCancelRef.current = true
+    sumAbortRef.current?.abort()
   }, [])
 
   // ---- Word dictionary: long-press a word → built-in lookup (+ optional DeepSeek fallback) ----
   const closeDict = useCallback(() => {
+    dictAbortRef.current?.abort()
+    dictAbortRef.current = null
     lookupSeqRef.current += 1
     setDict(null)
   }, [])
 
   const resolveWordHit = useCallback(async (hit: WordHit) => {
+    dictAbortRef.current?.abort()
+    dictAbortRef.current = null
     const seq = ++lookupSeqRef.current
     const base = { rawWord: hit.rawWord, word: hit.word, anchor: hit.rect, sentence: hit.sentence }
     setDict({ ...base, phase: 'loading' })
@@ -742,9 +768,16 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     if (!current || current.phase === 'ai-loading') return
     const base = { rawWord: current.rawWord, word: current.word, anchor: current.anchor, sentence: current.sentence }
     const seq = lookupSeqRef.current
+    const controller = new AbortController()
+    dictAbortRef.current?.abort()
+    dictAbortRef.current = controller
     setDict({ ...base, phase: 'ai-loading' })
     try {
-      const result = await lookupWordWithAI(current.word, current.sentence, { apiKey })
+      const result = await lookupWordWithAI(current.word, current.sentence, {
+        apiKey,
+        baseUrl: getBaseUrl(),
+        signal: controller.signal,
+      })
       if (lookupSeqRef.current !== seq) return
       setDict({
         ...base,
@@ -753,8 +786,10 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         cached: result.cached,
       })
     } catch (error) {
-      if (lookupSeqRef.current !== seq) return
+      if (lookupSeqRef.current !== seq || controller.signal.aborted) return
       setDict({ ...base, phase: 'ai-error', message: describeAiError(error) })
+    } finally {
+      if (dictAbortRef.current === controller) dictAbortRef.current = null
     }
   }, [apiKey])
 
@@ -769,8 +804,15 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const switchView = useCallback((next: 'full' | 'brief') => {
     if (turnRef.current || next === viewRef.current) return
     viewRef.current = next
-    pageRef.current = 0
-    setPage(0)
+    // Each view remembers its own place: restore the target view's position, or open it at the
+    // current chapter / page 0 the first time.
+    const saved = progressByViewRef.current[next]
+    const nextSection = saved?.sectionIndex ?? sectionIndexRef.current
+    const nextPage = saved?.page ?? 0
+    sectionIndexRef.current = nextSection
+    pageRef.current = nextPage
+    setSectionIndex(nextSection)
+    setPage(nextPage)
     closeDict()
     setView(next)
     setSheet(null)

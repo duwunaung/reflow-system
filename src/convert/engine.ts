@@ -37,6 +37,7 @@ export interface ConversionProgress {
 
 export interface ConvertPdfOptions {
   apiKey: string
+  baseUrl?: string
   signal?: AbortSignal
   onProgress?: (progress: ConversionProgress) => void
 }
@@ -178,6 +179,7 @@ export async function convertPdfFile(file: File, options: ConvertPdfOptions): Pr
             pageCount,
             crops,
             apiKey: options.apiKey,
+            baseUrl: options.baseUrl,
             signal: options.signal,
           })
         } catch (error) {

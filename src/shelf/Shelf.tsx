@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { DEEPSEEK_TOPUP_URL, IS_MOCK_AI, THEMES, THEME_META, type ThemeName } from '../config'
 import { describeAiError, formatBalance, isBalanceEmpty, type BalanceInfo } from '../ai/client'
-import { getBaseUrl, maskKey, saveBaseUrl } from '../lib/storage'
+import { describeBaseUrlError, getBaseUrl, maskKey, saveBaseUrl } from '../lib/storage'
 import type { BookRecord } from '../book/types'
 import { deleteBookRecord, ensureDemoBook, listBooks, saveBook } from '../library/books'
 import { clearBookProgress, loadBookProgress } from '../library/progress'
@@ -84,7 +84,7 @@ function BookCard({
   onDelete: () => void
 }) {
   const doc = book.doc
-  const progress = loadBookProgress(book.id)
+  const progress = loadBookProgress(book.id).full
   const chapters = doc.sections.length
   const percent = Math.min(100, Math.max(0, progress.percent))
   const started = percent > 0 || progress.sectionIndex > 0 || progress.page > 0
@@ -175,6 +175,7 @@ interface ConnectionCardProps {
   balanceText: string
   endpoint: string
   baseDraft: string
+  endpointError: string | null
   onBaseDraftChange: (value: string) => void
   onSubmitEndpoint: (event: FormEvent<HTMLFormElement>) => void
   onRefreshBalance: () => void
@@ -190,6 +191,7 @@ function ConnectionCard({
   balanceText,
   endpoint,
   baseDraft,
+  endpointError,
   onBaseDraftChange,
   onSubmitEndpoint,
   onRefreshBalance,
@@ -261,15 +263,19 @@ function ConnectionCard({
       {!IS_MOCK_AI && (
         <details className="mt-2 text-[12px] leading-[17px]">
           <summary className="cursor-pointer select-none font-medium text-accent">Change endpoint</summary>
-          <form onSubmit={onSubmitEndpoint} className="mt-2 flex items-center gap-2">
-            <div className="field h-11 min-w-0 flex-1">
+          <form onSubmit={onSubmitEndpoint} noValidate className="mt-2 flex items-center gap-2">
+            <div className={`field h-11 min-w-0 flex-1 ${endpointError ? 'is-error' : ''}`}>
               <input
-                type="url"
+                type="text"
                 inputMode="url"
                 value={baseDraft}
                 onChange={(event) => onBaseDraftChange(event.target.value)}
                 aria-label="DeepSeek base URL"
+                aria-invalid={endpointError ? true : undefined}
+                aria-describedby={endpointError ? 'endpoint-error' : 'endpoint-hint'}
                 placeholder="https://api.deepseek.com"
+                autoCapitalize="off"
+                autoCorrect="off"
                 spellCheck={false}
               />
             </div>
@@ -277,7 +283,17 @@ function ConnectionCard({
               Save
             </button>
           </form>
-          <p className="mt-1.5 text-ink-muted">Only change this if you route DeepSeek through your own CORS proxy.</p>
+          {endpointError ? (
+            <p id="endpoint-error" role="alert" className="form-alert mt-2">
+              <WarnIcon className="h-[18px] w-[18px]" />
+              <span>{endpointError}</span>
+            </p>
+          ) : (
+            <p id="endpoint-hint" className="mt-1.5 text-ink-muted">
+              Only change this if you route DeepSeek through your own HTTPS CORS proxy. Used for every DeepSeek
+              call (balance, conversion, briefs, word lookups). Leave empty to reset.
+            </p>
+          )}
         </details>
       )}
 
@@ -335,6 +351,7 @@ export function Shelf({
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [endpoint, setEndpoint] = useState(() => getBaseUrl())
   const [baseDraft, setBaseDraft] = useState(() => getBaseUrl())
+  const [endpointError, setEndpointError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const balanceEmpty = balance.status === 'ok' && isBalanceEmpty(balance.info)
@@ -424,6 +441,7 @@ export function Shelf({
       const { convertPdfFile } = await import('../convert/engine')
       const { doc, coverDataUrl } = await convertPdfFile(sheet.file, {
         apiKey: auth.apiKey,
+        baseUrl: getBaseUrl(),
         signal: controller.signal,
         onProgress: ({ done, total }) =>
           setConversion((previous) => (previous ? { ...previous, done, total } : previous)),
@@ -481,8 +499,19 @@ export function Shelf({
     }
   }
 
+  function handleBaseDraftChange(value: string) {
+    setBaseDraft(value)
+    if (endpointError) setEndpointError(null)
+  }
+
   function handleSaveEndpoint(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const problem = describeBaseUrlError(baseDraft)
+    if (problem) {
+      setEndpointError(problem)
+      return
+    }
+    setEndpointError(null)
     saveBaseUrl(baseDraft)
     const next = getBaseUrl()
     setEndpoint(next)
@@ -548,7 +577,8 @@ export function Shelf({
             balanceText={balanceText}
             endpoint={endpoint}
             baseDraft={baseDraft}
-            onBaseDraftChange={setBaseDraft}
+            endpointError={endpointError}
+            onBaseDraftChange={handleBaseDraftChange}
             onSubmitEndpoint={handleSaveEndpoint}
             onRefreshBalance={onRefreshBalance}
             onDisconnect={onDisconnect}
