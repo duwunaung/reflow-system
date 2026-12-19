@@ -434,6 +434,26 @@
     line-height: .82;
     color: var(--accent);
   }
+  .reader-columns h3.r-h {
+    margin: 0 0 .6em;
+    font-weight: 600;
+    font-size: 1.2em;
+    line-height: 1.25;
+    letter-spacing: -.01em;
+    break-after: avoid;
+  }
+  .reader-columns blockquote.r-quote {
+    margin: 0 0 .95em;
+    padding: 2px 0 2px 12px;
+    border-left: 2px solid var(--accent);
+    font-style: italic;
+    break-inside: avoid;
+  }
+  .reader-columns p.r-li {
+    margin: 0 0 .55em;
+    padding-left: 1.1em;
+    text-indent: -1.1em;
+  }
 
   .reader-base,
   .reader-leaf {

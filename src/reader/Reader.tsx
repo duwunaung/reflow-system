@@ -11,7 +11,7 @@ import {
 import { THEMES, THEME_META, type ThemeName } from '../config'
 import type { BookDoc } from '../book/types'
 import { describeAiError } from '../ai/deepseek'
-import { loadDemoProgress, saveDemoProgress } from '../demo/progress'
+import { loadBookProgress, saveBookProgress } from '../library/progress'
 import {
   COLUMN_GAP,
   TR_CAPTION_LOADING,
@@ -171,9 +171,25 @@ function SectionPageView({ book, target, W, H, prefs, trMode, trBlocks }: Sectio
         {section.blocks.map((block) => {
           const state = trMode ? trBlocks[block.id] : undefined
           const card = state && state.status !== 'hidden' ? state : null
+          const content =
+            block.type === 'heading' ? (
+              <h3 className="r-h" data-block-id={block.id}>
+                {block.text}
+              </h3>
+            ) : block.type === 'quote' ? (
+              <blockquote className="r-quote" data-block-id={block.id}>
+                {block.text}
+              </blockquote>
+            ) : block.type === 'listItem' ? (
+              <p className="r-li" data-block-id={block.id}>
+                • {block.text}
+              </p>
+            ) : (
+              <p data-block-id={block.id}>{block.text}</p>
+            )
           return (
             <Fragment key={block.id}>
-              <p data-block-id={block.id}>{block.text}</p>
+              {content}
               {card && <TranslationCard blockId={block.id} state={card} />}
             </Fragment>
           )
@@ -402,12 +418,12 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
 
   const effectiveTurnStyle: TurnStyle = prefs.turnStyle === 'flip' && reducedMotion ? 'slide' : prefs.turnStyle
 
-  // Restore saved position once.
-  const [sectionIndex, setSectionIndex] = useState(() => {
-    const saved = loadDemoProgress()
-    return clamp(saved.sectionIndex, 0, Math.max(0, sections.length - 1))
-  })
-  const [page, setPage] = useState(() => Math.max(0, loadDemoProgress().page))
+  // Restore this book's saved position once.
+  const [initialProgress] = useState(() => loadBookProgress(book.id))
+  const [sectionIndex, setSectionIndex] = useState(() =>
+    clamp(initialProgress.sectionIndex, 0, Math.max(0, sections.length - 1)),
+  )
+  const [page, setPage] = useState(() => Math.max(0, initialProgress.page))
   const [pageCounts, setPageCounts] = useState<number[]>([])
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [fontEpoch, setFontEpoch] = useState(0)
@@ -513,8 +529,8 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     if (pageCounts.length === 0) return
     const total = pageCounts[sectionIndex] ?? 1
     const percent = Math.round(((sectionIndex + page / total) / sections.length) * 100)
-    saveDemoProgress({ sectionIndex, page, percent })
-  }, [sectionIndex, page, pageCounts, sections.length])
+    saveBookProgress(book.id, { sectionIndex, page, percent })
+  }, [book.id, sectionIndex, page, pageCounts, sections.length])
 
   // ---- navigation ------------------------------------------------------------
   const describeNext = useCallback((): Target | null => {

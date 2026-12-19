@@ -1,4 +1,4 @@
-import type { Section } from '../book/types'
+import type { Block, Section } from '../book/types'
 import { FONT_STACKS, type ReadingFont } from './prefs'
 
 /** Horizontal gap between CSS multi-column pages — also the distance a flipped page travels. */
@@ -22,6 +22,26 @@ export interface MeasureOptions {
   gap?: number
   trMode?: boolean
   trBlocks?: Record<string, MeasureCardState | undefined>
+}
+
+/** Same element/class structure as the React renderer for each block type. */
+function buildBlockElement(block: Block): HTMLElement {
+  let element: HTMLElement
+  if (block.type === 'heading') {
+    element = document.createElement('h3')
+    element.className = 'r-h'
+  } else if (block.type === 'quote') {
+    element = document.createElement('blockquote')
+    element.className = 'r-quote'
+  } else if (block.type === 'listItem') {
+    element = document.createElement('p')
+    element.className = 'r-li'
+  } else {
+    element = document.createElement('p')
+  }
+  element.setAttribute('data-block-id', block.id)
+  element.textContent = block.type === 'listItem' ? `• ${block.text}` : block.text
+  return element
 }
 
 /** Builds the same DOM structure as <TranslationCard> so card heights match the visible page. */
@@ -124,10 +144,7 @@ export function measureSectionPages(
   host.appendChild(opener)
 
   for (const block of section.blocks) {
-    const paragraph = document.createElement('p')
-    paragraph.setAttribute('data-block-id', block.id)
-    paragraph.textContent = block.text
-    host.appendChild(paragraph)
+    host.appendChild(buildBlockElement(block))
     if (options.trMode) {
       const card = options.trBlocks?.[block.id]
       if (card && card.status !== 'hidden') host.appendChild(buildCard(card, block.id))
