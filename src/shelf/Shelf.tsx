@@ -9,7 +9,16 @@ import { EpubImportError, parseEpub } from '../import/epub'
 import type { PdfPreview } from '../convert/engine'
 import { estimateConversion, formatUsdRange } from '../convert/estimate'
 import { LogoMark } from '../ui/Logo'
-import { CheckIcon, PlusIcon, RefreshIcon, SparkIcon, WarnIcon, XIcon } from '../ui/Icons'
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  PlusIcon,
+  RefreshIcon,
+  SettingsIcon,
+  SparkIcon,
+  WarnIcon,
+  XIcon,
+} from '../ui/Icons'
 
 export type BalanceState =
   | { status: 'idle' }
@@ -160,6 +169,139 @@ function BookCard({
   )
 }
 
+interface ConnectionCardProps {
+  auth: { apiKey: string; remember: boolean }
+  balance: BalanceState
+  balanceText: string
+  endpoint: string
+  baseDraft: string
+  onBaseDraftChange: (value: string) => void
+  onSubmitEndpoint: (event: FormEvent<HTMLFormElement>) => void
+  onRefreshBalance: () => void
+  onDisconnect: () => void
+  theme: ThemeName
+  onThemeChange: (theme: ThemeName) => void
+}
+
+/** Connection & appearance settings — shown on the dedicated Settings screen, not on the shelf. */
+function ConnectionCard({
+  auth,
+  balance,
+  balanceText,
+  endpoint,
+  baseDraft,
+  onBaseDraftChange,
+  onSubmitEndpoint,
+  onRefreshBalance,
+  onDisconnect,
+  theme,
+  onThemeChange,
+}: ConnectionCardProps) {
+  return (
+    <section
+      aria-labelledby="connection-heading"
+      className="rounded-[18px] border border-rule bg-surface p-4 shadow-[var(--shadow-sm)]"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="connection-heading" className="text-[15px] font-semibold">
+          Connection
+        </h2>
+        {IS_MOCK_AI ? (
+          <span className="badge badge--accent">
+            <SparkIcon className="h-3 w-3" />
+            Demo mode
+          </span>
+        ) : (
+          <span className="badge badge--ok">
+            <CheckIcon className="h-3 w-3" />
+            Key valid
+          </span>
+        )}
+      </div>
+
+      <dl className="mt-3 space-y-3 text-[13px] leading-[18px]">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-ink-muted">DeepSeek key</dt>
+          <dd className="flex min-w-0 items-center gap-2">
+            <code className="rounded bg-surface-2 px-1.5 py-0.5 text-[12px]">{maskKey(auth.apiKey)}</code>
+            <span className="badge badge--neutral">{auth.remember ? 'Remembered' : 'Session only'}</span>
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-ink-muted">Balance</dt>
+          <dd className="flex items-center gap-2">
+            {balance.status === 'loading' && (
+              <span className="inline-flex items-center gap-1.5 text-ink-muted">
+                <span className="spinner h-3 w-3 border-[1.5px]" aria-hidden="true" />
+                Checking…
+              </span>
+            )}
+            {balance.status === 'ok' && <span className="tabular font-semibold">{balanceText || '—'}</span>}
+            {balance.status === 'error' && <span className="text-error">Unavailable</span>}
+            <button
+              type="button"
+              className="iconbtn iconbtn--sm"
+              onClick={onRefreshBalance}
+              aria-label="Refresh balance"
+              title="Refresh balance"
+              disabled={balance.status === 'loading'}
+            >
+              <RefreshIcon className="h-4 w-4" />
+            </button>
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-ink-muted">Endpoint</dt>
+          <dd className="max-w-[62%] truncate text-[12px] text-ink-muted">
+            {IS_MOCK_AI ? 'Demo fixtures · no network' : <span className="font-mono text-[11px]">{endpoint}</span>}
+          </dd>
+        </div>
+      </dl>
+
+      {!IS_MOCK_AI && (
+        <details className="mt-2 text-[12px] leading-[17px]">
+          <summary className="cursor-pointer select-none font-medium text-accent">Change endpoint</summary>
+          <form onSubmit={onSubmitEndpoint} className="mt-2 flex items-center gap-2">
+            <div className="field h-11 min-w-0 flex-1">
+              <input
+                type="url"
+                inputMode="url"
+                value={baseDraft}
+                onChange={(event) => onBaseDraftChange(event.target.value)}
+                aria-label="DeepSeek base URL"
+                placeholder="https://api.deepseek.com"
+                spellCheck={false}
+              />
+            </div>
+            <button type="submit" className="btn btn--ghost btn--sm">
+              Save
+            </button>
+          </form>
+          <p className="mt-1.5 text-ink-muted">Only change this if you route DeepSeek through your own CORS proxy.</p>
+        </details>
+      )}
+
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-rule pt-4">
+        <span className="text-[13px] font-medium">Theme</span>
+        <div className="seg" role="group" aria-label="Theme">
+          {THEMES.map((name) => (
+            <button key={name} type="button" aria-pressed={theme === name} onClick={() => onThemeChange(name)}>
+              {THEME_META[name].label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-rule pt-4">
+        <p className="text-[12px] leading-4 text-ink-muted">Disconnecting removes the key from this browser.</p>
+        <button type="button" className="btn btn--destructive btn--sm" onClick={onDisconnect}>
+          Disconnect
+        </button>
+      </div>
+    </section>
+  )
+}
+
 interface ShelfProps {
   auth: { apiKey: string; remember: boolean }
   balance: BalanceState
@@ -190,6 +332,7 @@ export function Shelf({
   const [deleteTarget, setDeleteTarget] = useState<BookRecord | null>(null)
   const [pdfSheet, setPdfSheet] = useState<PdfSheetState | null>(null)
   const [conversion, setConversion] = useState<ConversionState | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [endpoint, setEndpoint] = useState(() => getBaseUrl())
   const [baseDraft, setBaseDraft] = useState(() => getBaseUrl())
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -347,13 +490,88 @@ export function Shelf({
     onRefreshBalance()
   }
 
+  if (settingsOpen) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-bg text-ink">
+        <header className="sticky top-0 z-10 border-b border-rule bg-bg/90 backdrop-blur-md">
+          <div className="mx-auto flex w-full max-w-[720px] items-center gap-1 px-3 py-2">
+            <button
+              type="button"
+              className="iconbtn"
+              aria-label="Back to library"
+              onClick={() => setSettingsOpen(false)}
+            >
+              <ChevronLeftIcon />
+            </button>
+            <h1 className="text-[17px] font-bold tracking-[-0.01em]">Settings</h1>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-[560px] flex-1 px-5 pb-10 pt-5">
+          {balanceEmpty && (
+            <div className="notice mb-4" role="status">
+              <WarnIcon className="mt-px h-[18px] w-[18px] shrink-0 text-warning" />
+              <div>
+                <strong className="block text-[13px] font-semibold">Your DeepSeek balance is empty.</strong>
+                Top up on platform.deepseek.com before converting or summarising.{' '}
+                <a
+                  href={DEEPSEEK_TOPUP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-accent hover:underline"
+                >
+                  Top up
+                </a>
+              </div>
+            </div>
+          )}
+          {balance.status === 'error' && (
+            <div className="notice notice--error mb-4" role="alert">
+              <WarnIcon className="mt-px h-[18px] w-[18px] shrink-0 text-error" />
+              <div className="min-w-0 flex-1">
+                <strong className="block text-[13px] font-semibold">Couldn't refresh your balance</strong>
+                <span className="break-words">{balance.error}</span>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={onRefreshBalance}>
+                    <RefreshIcon className="h-4 w-4" />
+                    Retry
+                  </button>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={onDisconnect}>
+                    Change key
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          <ConnectionCard
+            auth={auth}
+            balance={balance}
+            balanceText={balanceText}
+            endpoint={endpoint}
+            baseDraft={baseDraft}
+            onBaseDraftChange={setBaseDraft}
+            onSubmitEndpoint={handleSaveEndpoint}
+            onRefreshBalance={onRefreshBalance}
+            onDisconnect={onDisconnect}
+            theme={theme}
+            onThemeChange={onThemeChange}
+          />
+          <p className="mt-5 px-1 text-center text-[11px] leading-4 text-ink-muted">
+            {IS_MOCK_AI
+              ? 'Demo mode — no network requests leave this browser.'
+              : 'Your key is stored only in this browser and is sent only to the endpoint shown above.'}
+          </p>
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-ink">
       <header className="sticky top-0 z-10 border-b border-rule bg-bg/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[720px] items-center gap-2.5 px-5 py-3">
           <LogoMark size={30} className="rounded-[7px]" />
           <span className="text-[17px] font-bold tracking-[-0.01em]">Reflow</span>
-          <span className="ml-auto">
+          <span className="ml-auto flex items-center gap-1">
             {balance.status === 'loading' && (
               <span className="badge badge--neutral">
                 <span className="spinner h-3 w-3 border-[1.5px]" aria-hidden="true" />
@@ -373,6 +591,15 @@ export function Shelf({
                 Balance unavailable
               </span>
             )}
+            <button
+              type="button"
+              className="iconbtn iconbtn--sm"
+              aria-label="Settings"
+              title="Settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <SettingsIcon className="h-5 w-5" />
+            </button>
           </span>
         </div>
       </header>
@@ -535,130 +762,7 @@ export function Shelf({
           )}
         </section>
 
-        <section
-          aria-labelledby="connection-heading"
-          className="mt-8 rounded-[18px] border border-rule bg-surface p-4 shadow-[var(--shadow-sm)]"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="connection-heading" className="text-[15px] font-semibold">
-              Connection
-            </h2>
-            {IS_MOCK_AI ? (
-              <span className="badge badge--accent">
-                <SparkIcon className="h-3 w-3" />
-                Demo mode
-              </span>
-            ) : (
-              <span className="badge badge--ok">
-                <CheckIcon className="h-3 w-3" />
-                Key valid
-              </span>
-            )}
-          </div>
-
-          <dl className="mt-3 space-y-3 text-[13px] leading-[18px]">
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-ink-muted">DeepSeek key</dt>
-              <dd className="flex min-w-0 items-center gap-2">
-                <code className="rounded bg-surface-2 px-1.5 py-0.5 text-[12px]">
-                  {maskKey(auth.apiKey)}
-                </code>
-                <span className="badge badge--neutral">
-                  {auth.remember ? 'Remembered' : 'Session only'}
-                </span>
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-ink-muted">Balance</dt>
-              <dd className="flex items-center gap-2">
-                {balance.status === 'loading' && (
-                  <span className="inline-flex items-center gap-1.5 text-ink-muted">
-                    <span className="spinner h-3 w-3 border-[1.5px]" aria-hidden="true" />
-                    Checking…
-                  </span>
-                )}
-                {balance.status === 'ok' && (
-                  <span className="tabular font-semibold">{balanceText || '—'}</span>
-                )}
-                {balance.status === 'error' && <span className="text-error">Unavailable</span>}
-                <button
-                  type="button"
-                  className="iconbtn iconbtn--sm"
-                  onClick={onRefreshBalance}
-                  aria-label="Refresh balance"
-                  title="Refresh balance"
-                  disabled={balance.status === 'loading'}
-                >
-                  <RefreshIcon className="h-4 w-4" />
-                </button>
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-ink-muted">Endpoint</dt>
-              <dd className="max-w-[62%] truncate text-[12px] text-ink-muted">
-                {IS_MOCK_AI ? (
-                  'Demo fixtures · no network'
-                ) : (
-                  <span className="font-mono text-[11px]">{endpoint}</span>
-                )}
-              </dd>
-            </div>
-          </dl>
-
-          {!IS_MOCK_AI && (
-            <details className="mt-2 text-[12px] leading-[17px]">
-              <summary className="cursor-pointer select-none font-medium text-accent">
-                Change endpoint
-              </summary>
-              <form onSubmit={handleSaveEndpoint} className="mt-2 flex items-center gap-2">
-                <div className="field h-11 min-w-0 flex-1">
-                  <input
-                    type="url"
-                    inputMode="url"
-                    value={baseDraft}
-                    onChange={(event) => setBaseDraft(event.target.value)}
-                    aria-label="DeepSeek base URL"
-                    placeholder="https://api.deepseek.com"
-                    spellCheck={false}
-                  />
-                </div>
-                <button type="submit" className="btn btn--ghost btn--sm">
-                  Save
-                </button>
-              </form>
-              <p className="mt-1.5 text-ink-muted">
-                Only change this if you route DeepSeek through your own CORS proxy.
-              </p>
-            </details>
-          )}
-
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-rule pt-4">
-            <span className="text-[13px] font-medium">Theme</span>
-            <div className="seg" role="group" aria-label="Theme">
-              {THEMES.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={theme === name}
-                  onClick={() => onThemeChange(name)}
-                >
-                  {THEME_META[name].label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-rule pt-4">
-            <p className="text-[12px] leading-4 text-ink-muted">
-              Disconnecting removes the key from this browser.
-            </p>
-            <button type="button" className="btn btn--destructive btn--sm" onClick={onDisconnect}>
-              Disconnect
-            </button>
-          </div>
-        </section>
-
-        <p className="mt-6 text-center text-[11px] leading-4 text-ink-muted">
+        <p className="mt-8 text-center text-[11px] leading-4 text-ink-muted">
           {IS_MOCK_AI
             ? 'Reflow prototype · Demo mode — no requests leave this browser'
             : 'Reflow prototype · books never leave this device; the key talks only to api.deepseek.com'}
