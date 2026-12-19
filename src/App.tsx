@@ -12,13 +12,13 @@ import {
 import { Gate, type ConnectedAuth } from './onboarding/Gate'
 import { Shelf, type BalanceState } from './shelf/Shelf'
 import { Reader } from './reader/Reader'
-import { DEMO_BOOK } from './demo/book'
+import type { BookRecord } from './book/types'
 
 export default function App() {
   const [auth, setAuth] = useState<ConnectedAuth | null>(() => loadStoredKey())
   const [theme, setTheme] = useState<ThemeName>(() => getStoredTheme())
   const [balance, setBalance] = useState<BalanceState>({ status: 'idle' })
-  const [reading, setReading] = useState(false)
+  const [openBook, setOpenBook] = useState<BookRecord | null>(null)
   const balanceTicket = useRef(0)
 
   // Apply theme tokens + browser chrome colour.
@@ -62,7 +62,7 @@ export default function App() {
 
   const handleDisconnect = useCallback(() => {
     clearKey()
-    setReading(false)
+    setOpenBook(null)
     setAuth(null)
   }, [])
 
@@ -70,14 +70,14 @@ export default function App() {
     return <Gate onConnected={handleConnected} />
   }
 
-  if (reading) {
+  if (openBook) {
     return (
       <Reader
-        book={DEMO_BOOK}
+        book={openBook.doc}
         apiKey={auth.apiKey}
         theme={theme}
         onThemeChange={setTheme}
-        onClose={() => setReading(false)}
+        onClose={() => setOpenBook(null)}
       />
     )
   }
@@ -88,7 +88,7 @@ export default function App() {
       balance={balance}
       onRefreshBalance={() => void refreshBalance(auth.apiKey)}
       onDisconnect={handleDisconnect}
-      onOpenDemoBook={() => setReading(true)}
+      onOpenBook={setOpenBook}
       theme={theme}
       onThemeChange={setTheme}
     />
