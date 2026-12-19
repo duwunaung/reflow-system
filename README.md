@@ -84,7 +84,7 @@ On GitHub Pages: repo **Settings → Secrets and variables → Actions → Varia
    - Demo mode: deterministic local briefs built from chapter sentences (labelled as demo)
    - Once any brief exists the footer shows **Full text | ✦ Briefs**; the Briefs edition is a real paginated, flippable book (TL;DR, bullets, pull quote, key terms per chapter; placeholders for unsummarised chapters) sharing the same reader engine
 7. **Tap-to-translate — EN → မြန်မာ** (paragraph on-demand, draft beta · ARCHITECTURE.md §6.7)
-   - `EN→မြန်မာ` pill toggles Burmese mode; tap any block → **clean bilingual pair**: the English paragraph stays, and directly below it appears *only* the Burmese paragraph (thin accent rule, Noto Sans Myanmar, `lang="my"`, 1.95 line-height) — no caption, no card chrome. Loading shows slim shimmer bars only; errors show one retry line. Tap the Burmese paragraph (or its source) to hide, tap the source again to re-show from memory; the footer carries the `AI draft` label; offline toast
+   - `EN→မြန်မာ` pill toggles Burmese mode; tap any paragraph → a **paragraph-anchored overlay** appears exactly over that paragraph's box showing *only* the Burmese translation (Noto Sans Myanmar, `lang="my"`, 1.95 line-height; surface card with a thin accent rule and a small × button). **The page never reflows** — page count, position and paragraph DOM stay identical. Longer translations scroll inside the card. Loading shows slim shimmer bars only; errors show one retry line ("Couldn't translate — tap to retry"). Dismiss by tapping outside, the × button, or Esc; page turns wait until the overlay is closed. The footer carries the `AI draft` label; offline toast
    - While on: tap translates blocks; page turns via drag-flip, margin taps and footer ‹ › chevrons (chrome stays visible)
    - Cache: IndexedDB `translations`, key `sha256(normalised text):my:deepseek-flash:translate-my@1`; cached cards re-appear whenever mode is switched on (works in both Full text and Briefs)
    - Real mode: `translate-my@1` (thinking off, temperature 0.2, `json_object`), Myanmar-script/length checks, one repair retry; demo mode: 11 hand-written Chapter-1 Burmese fixtures + a demo notice
@@ -154,7 +154,7 @@ Open http://localhost:5173 → paste your key → `Test & continue` (shows your 
 - **EPUB**: Add a book → choose a DRM-free `.epub` (parsed locally, zero tokens).
 - **PDF**: Add a book → choose a `.pdf` → review pages/estimate → **Convert with DeepSeek** (costs ~$0.001–0.002 per page; cancel any time).
 - **Briefs**: open a book → ✦ (top bar) → **Summarise N chapters** → then flip with **Full text | ✦ Briefs**.
-- **Burmese**: `EN→မြန်မာ` pill → tap any paragraph → inline AI draft; cached in IndexedDB.
+- **Burmese**: `EN→မြန်မာ` pill → tap any paragraph → overlay with the Burmese AI draft; cached in IndexedDB.
 
 ## Security notes
 
@@ -168,7 +168,7 @@ Open http://localhost:5173 → paste your key → `Test & continue` (shows your 
 - ✅ Scaffold, PWA shell, design tokens, GitHub Pages workflow
 - ✅ Hard-gate onboarding (demo mode + real DeepSeek balance check) + shelf
 - ✅ Demo book fixture (The Art of War) + paginated 3D page-flip reader, TOC, `Aa` sheet, progress
-- ✅ Tap-to-translate EN → မြန်မာ (inline AI-draft cards, Noto Sans Myanmar, IndexedDB cache, mock fixtures)
+- ✅ Tap-to-translate EN → မြန်မာ (paragraph-anchored overlay, Noto Sans Myanmar, IndexedDB cache, mock fixtures)
 - ✅ IndexedDB library (books + progress), on-device EPUB import, book removal
 - ✅ AI-assisted PDF → BookDoc conversion with DeepSeek Vision (estimate, progress, cancel, local fallback, demo sample)
 - ✅ Per-chapter briefs with quote grounding + flippable Briefs edition
