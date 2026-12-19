@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { DEEPSEEK_TOPUP_URL, IS_MOCK_AI, THEMES, THEME_META, type ThemeName } from '../config'
-import { formatBalance, isBalanceEmpty, type BalanceInfo } from '../ai/client'
+import { describeAiError, formatBalance, isBalanceEmpty, type BalanceInfo } from '../ai/client'
 import { getBaseUrl, maskKey, saveBaseUrl } from '../lib/storage'
 import type { BookRecord } from '../book/types'
 import { deleteBookRecord, ensureDemoBook, listBooks, saveBook } from '../library/books'
 import { clearBookProgress, loadBookProgress } from '../library/progress'
 import { EpubImportError, parseEpub } from '../import/epub'
+import type { PdfPreview } from '../convert/engine'
+import { estimateConversion, formatUsdRange } from '../convert/estimate'
 import { LogoMark } from '../ui/Logo'
 import { CheckIcon, PlusIcon, RefreshIcon, SparkIcon, WarnIcon, XIcon } from '../ui/Icons'
 
@@ -18,6 +20,28 @@ export type BalanceState =
 interface Banner {
   kind: 'ok' | 'info' | 'error'
   text: string
+}
+
+interface PdfSheetState {
+  file: File
+  preview: PdfPreview
+}
+
+interface ConversionState {
+  title: string
+  done: number
+  total: number
+  controller: AbortController
+}
+
+function cleanPdfTitle(fileName: string): string {
+  return (
+    fileName
+      .replace(/\.[^.]+$/, '')
+      .replace(/[_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Untitled'
+  )
 }
 
 const COVER_GRADIENTS = [
@@ -164,6 +188,8 @@ export function Shelf({
   const [loadingBooks, setLoadingBooks] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<BookRecord | null>(null)
+  const [pdfSheet, setPdfSheet] = useState<PdfSheetState | null>(null)
+  const [conversion, setConversion] = useState<ConversionState | null>(null)
   const [endpoint, setEndpoint] = useState(() => getBaseUrl())
   const [baseDraft, setBaseDraft] = useState(() => getBaseUrl())
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -225,6 +251,65 @@ export function Shelf({
     }
   }
 
+  async function preparePdfFile(file: File) {
+    setBanner(null)
+    setBusy(`Reading ${file.name}…`)
+    try {
+      // pdf.js + the conversion engine are lazy-loaded on first PDF upload.
+      const { inspectPdfFile } = await import('../convert/engine')
+      const preview = await inspectPdfFile(file)
+      setPdfSheet({ file, preview })
+    } catch {
+      setBanner({
+        kind: 'error',
+        text: "Couldn't read this PDF — it may be damaged or password-protected.",
+      })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function startConversion() {
+    const sheet = pdfSheet
+    if (!sheet || conversion) return
+    setPdfSheet(null)
+    setBanner(null)
+    const title = sheet.preview.title?.trim() || cleanPdfTitle(sheet.file.name)
+    const controller = new AbortController()
+    setConversion({ title, done: 0, total: sheet.preview.pageCount, controller })
+    try {
+      const { convertPdfFile } = await import('../convert/engine')
+      const { doc, coverDataUrl } = await convertPdfFile(sheet.file, {
+        apiKey: auth.apiKey,
+        signal: controller.signal,
+        onProgress: ({ done, total }) =>
+          setConversion((previous) => (previous ? { ...previous, done, total } : previous)),
+      })
+      const record: BookRecord = {
+        id: doc.id,
+        doc,
+        coverDataUrl,
+        addedAt: Date.now(),
+        originalName: sheet.file.name,
+        originalMime: 'application/pdf',
+      }
+      await saveBook(record)
+      await refreshBooks()
+      setBanner({
+        kind: 'ok',
+        text: `Converted “${doc.title}” — ${doc.sections.length} chapter${doc.sections.length === 1 ? '' : 's'}`,
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setBanner({ kind: 'info', text: 'Conversion cancelled — no book was added.' })
+      } else {
+        setBanner({ kind: 'error', text: `Conversion failed: ${describeAiError(error)}` })
+      }
+    } finally {
+      setConversion(null)
+    }
+  }
+
   async function handleFilePicked(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -233,7 +318,7 @@ export function Shelf({
     if (lower.endsWith('.epub')) {
       await importEpubFile(file)
     } else if (lower.endsWith('.pdf')) {
-      setBanner({ kind: 'info', text: 'PDF conversion is not wired yet in this build.' })
+      await preparePdfFile(file)
     } else {
       setBanner({ kind: 'error', text: 'Unsupported file — choose a PDF or an EPUB.' })
     }
@@ -370,6 +455,44 @@ export function Shelf({
             <div role="status" className="mt-4 flex items-center gap-2.5 rounded-[var(--radius-md)] border border-rule bg-surface px-3.5 py-3 text-[13px] font-medium shadow-[var(--shadow-sm)]">
               <span className="spinner h-4 w-4 text-accent" aria-hidden="true" />
               <span className="truncate">{busy}</span>
+            </div>
+          )}
+
+          {conversion && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-4 rounded-[16px] border border-rule bg-surface p-3.5 shadow-[var(--shadow-sm)]"
+            >
+              <div className="flex items-center gap-2.5 text-[13px] font-semibold">
+                <span className="spinner h-4 w-4 text-accent" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">Converting “{conversion.title}”</span>
+                <span className="tabular text-[12px] font-medium text-ink-muted">
+                  {conversion.done} / {conversion.total}
+                </span>
+              </div>
+              <div className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-300"
+                  style={{
+                    width: `${Math.round((conversion.done / Math.max(1, conversion.total)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+                <span className="truncate">
+                  {IS_MOCK_AI
+                    ? 'Demo sample conversion (no API calls)'
+                    : 'DeepSeek Vision · pages go to api.deepseek.com'}
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 font-semibold text-accent"
+                  onClick={() => conversion.controller.abort()}
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
 
@@ -541,6 +664,77 @@ export function Shelf({
             : 'Reflow prototype · books never leave this device; the key talks only to api.deepseek.com'}
         </p>
       </main>
+
+      {pdfSheet &&
+        (() => {
+          const estimate = estimateConversion(pdfSheet.preview.pageCount)
+          const chaptersLabel =
+            pdfSheet.preview.outlineChapters >= 2
+              ? `${pdfSheet.preview.outlineChapters} from the PDF outline`
+              : 'Auto-detected (or parts of ~10 pages)'
+          return (
+            <div
+              className="fixed inset-0 z-40 flex items-end justify-center sm:items-center"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Convert PDF"
+            >
+              <button
+                type="button"
+                aria-label="Cancel"
+                className="absolute inset-0 bg-[var(--scrim)]"
+                onClick={() => setPdfSheet(null)}
+              />
+              <div className="relative z-10 w-full max-w-[440px] rounded-t-[24px] border-t border-rule bg-surface px-5 pb-[calc(env(safe-area-inset-bottom,0px)+20px)] pt-5 shadow-[var(--shadow-sheet)] sm:m-4 sm:rounded-[20px]">
+                <h2 className="text-[17px] font-bold tracking-[-0.01em]">Convert PDF</h2>
+                <p className="mt-1 truncate text-[13px] text-ink-muted">{pdfSheet.file.name}</p>
+                <dl className="mt-3 space-y-2 text-[13px] leading-[18px]">
+                  <div className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-ink-muted">Pages</dt>
+                    <dd className="tabular font-semibold">{pdfSheet.preview.pageCount}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="shrink-0 text-ink-muted">Chapters</dt>
+                    <dd className="text-right font-semibold">{chaptersLabel}</dd>
+                  </div>
+                  {!IS_MOCK_AI && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="shrink-0 text-ink-muted">Estimate</dt>
+                      <dd className="text-right font-semibold tabular">
+                        {formatUsdRange(estimate.costLowUsd, estimate.costHighUsd)}
+                        <span className="block text-[11px] font-normal text-ink-muted">
+                          ~{estimate.minutesLow}–{estimate.minutesHigh} min · ~
+                          {Math.round((estimate.inputTokens + estimate.outputTokens) / 1000)}k tokens
+                        </span>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                <p className="mt-3 rounded-[12px] bg-surface-2 px-3 py-2 text-[12px] leading-[17px] text-ink-muted">
+                  {IS_MOCK_AI
+                    ? 'Demo mode produces a sample 2-chapter book locally without calling DeepSeek. Switch to real mode (VITE_AI_MODE=real) with your key for real Vision conversion.'
+                    : 'Each page is rendered to an image and sent to DeepSeek (deepseek-flash, thinking off) to be transcribed into clean reflowable text. Text-dense pages are split into two crops for fidelity.'}
+                </p>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn--ghost flex-1"
+                    onClick={() => setPdfSheet(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--primary flex-1"
+                    onClick={() => void startConversion()}
+                  >
+                    {IS_MOCK_AI ? 'Convert demo sample' : 'Convert with DeepSeek'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )
+        })()}
 
       {deleteTarget && (
         <div
