@@ -1,5 +1,6 @@
-import { DEFAULT_BASE_URL, DEFAULT_MODEL, IS_MOCK_AI } from '../config'
+import { DEFAULT_MODEL, IS_MOCK_AI } from '../config'
 import { AiError } from '../ai/deepseek'
+import { chatCompletion } from '../ai/chat'
 import { getCachedTranslation, putCachedTranslation } from './cache'
 import { TRANSLATE_PROMPT_VERSION, TRANSLATION_SYSTEM_PROMPT, buildRepairInstruction } from './prompt'
 import mockTranslations from './mockTranslations.json'
@@ -85,63 +86,21 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 async function callDeepSeek(sourceText: string, options: TranslateOptions, system: string): Promise<string> {
-  const base = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '')
   const maxTokens = Math.min(4096, Math.max(512, sourceText.length * 3))
-  let response: Response
-  try {
-    response = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${options.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: options.model ?? DEFAULT_MODEL,
-        thinking: { type: 'disabled' },
-        temperature: 0.2,
-        max_tokens: maxTokens,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: sourceText },
-        ],
-      }),
-      signal: options.signal,
-    })
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new AiError('timeout', 'DeepSeek took too long to answer. Try again.')
-    }
-    throw new AiError('network', "Couldn't reach DeepSeek. Check your connection and try again.")
-  }
-
-  if (response.status === 401) {
-    throw new AiError('invalid_key', "That key isn't valid. Check it on platform.deepseek.com.", 401)
-  }
-  if (response.status === 402) {
-    throw new AiError('insufficient_balance', 'This key has no remaining balance. Top up on platform.deepseek.com.', 402)
-  }
-  if (response.status === 429) {
-    throw new AiError('rate_limited', 'DeepSeek is rate-limiting requests right now. Try again in a moment.', 429)
-  }
-  if (response.status >= 500) {
-    throw new AiError('provider_down', 'DeepSeek is having trouble right now. Try again shortly.', response.status)
-  }
-  if (!response.ok) {
-    throw new AiError('bad_response', `DeepSeek returned an unexpected response (HTTP ${response.status}).`, response.status)
-  }
-
-  let payload: unknown
-  try {
-    payload = await response.json()
-  } catch {
-    throw new AiError('bad_response', 'DeepSeek returned an unreadable response. Try again.')
-  }
-  const choices = (payload as { choices?: Array<{ message?: { content?: unknown } }> }).choices
-  const content = choices?.[0]?.message?.content
-  if (typeof content !== 'string' || !content.trim()) {
-    throw new AiError('bad_response', 'DeepSeek returned an empty translation. Try again.')
-  }
+  const content = await chatCompletion({
+    apiKey: options.apiKey,
+    baseUrl: options.baseUrl,
+    model: options.model ?? DEFAULT_MODEL,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: sourceText },
+    ],
+    temperature: 0.2,
+    maxTokens,
+    json: true,
+    thinking: 'disabled',
+    signal: options.signal,
+  })
   let parsed: unknown
   try {
     parsed = JSON.parse(content)
