@@ -1,0 +1,73 @@
+/* ============================================================
+   Reflow — reading themes
+   The whole app follows the active theme (html[data-theme])
+   ============================================================ */
+
+[data-theme='paper'] {
+  color-scheme: light;
+  --bg: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-2: #EEF1F5;
+  --ink: #14181D;
+  --ink-muted: #5F6B78;
+  --rule: #E1E6EC;
+  --accent: #2F5D8A;
+  --accent-ink: #FFFFFF;
+  --accent-hover: #274E75;
+  --accent-active: #1F4163;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  --page: #E9EDF2;
+  --scrim: rgba(15, 20, 28, .35);
+  --shadow-color: rgba(20, 32, 48, .14);
+  --switch-thumb: #FFFFFF;
+  --sem-success: #2E7D5B;
+  --sem-warning: #A86A1F;
+  --sem-error: #B3261E;
+  --sem-info: #3B7C8C;
+}
+
+[data-theme='sepia'] {
+  color-scheme: light;
+  --bg: #F5EFE1;
+  --surface: #FCF8EE;
+  --surface-2: #ECE4D0;
+  --ink: #2E2619;
+  --ink-muted: #6F6250;
+  --rule: #DDD2B8;
+  --accent: #28527A;
+  --accent-ink: #FFFFFF;
+  --accent-hover: #1F4467;
+  --accent-active: #193958;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  --page: #E9E0CC;
+  --scrim: rgba(40, 30, 15, .35);
+  --shadow-color: rgba(60, 45, 25, .15);
+  --switch-thumb: #FFFFFF;
+  --sem-success: #2E7D5B;
+  --sem-warning: #A86A1F;
+  --sem-error: #B3261E;
+  --sem-info: #3B7C8C;
+}
+
+[data-theme='night'] {
+  color-scheme: dark;
+  --bg: #0F1216;
+  --surface: #171B21;
+  --surface-2: #212730;
+  --ink: #E6EAF0;
+  --ink-muted: #94A0AE;
+  --rule: #2A313B;
+  --accent: #7FAAD6;
+  --accent-ink: #0B1622;
+  --accent-hover: #95BCE2;
+  --accent-active: #8AB4DC;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--bg));
+  --page: #080A0D;
+  --scrim: rgba(0, 0, 0, .58);
+  --shadow-color: rgba(0, 0, 0, .5);
+  --switch-thumb: #F2F5F9;
+  --sem-success: #4FB58A;
+  --sem-warning: #D9A04C;
+  --sem-error: #F0736A;
+  --sem-info: #6FB3C2;
+}

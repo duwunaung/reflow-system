@@ -1,0 +1,39 @@
+/* ============================================================
+   Reflow — type scale & reading utilities
+   UI scale on a 1.25 ratio, clamped for phones.
+   ============================================================ */
+
+.t-caption { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.t-footnote { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.t-body { font-size: 15px; line-height: 22px; }
+.t-callout { font-size: 17px; line-height: 24px; font-weight: 600; }
+.t-title3 { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.01em; }
+.t-title2 { font-size: 25px; line-height: 30px; font-weight: 700; letter-spacing: -.02em; }
+.t-title1 { font-size: 31px; line-height: 36px; font-weight: 700; letter-spacing: -.025em; }
+.t-display { font-size: clamp(2rem, 1rem + 3.2vw, 2.75rem); line-height: 1.12; font-weight: 700; letter-spacing: -.03em; }
+
+/* Reading faces (used by the reader & brief pages in later milestones) */
+.reading-text {
+  font-family: var(--font-reading);
+  font-size: 18px;
+  line-height: 1.62;
+  color: var(--ink);
+  text-align: left;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+.reading-text p + p { margin-top: .85em; text-indent: 1.2em; }
+
+.font-alt { font-family: var(--font-alt); }
+
+/* Burmese translation blocks (tap-to-translate, §6.7) */
+.my-text {
+  font-family: var(--font-myanmar);
+  line-height: var(--lh-myanmar);
+  letter-spacing: 0;
+  hyphens: none;
+  -webkit-hyphens: none;
+  text-align: left;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
