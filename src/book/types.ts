@@ -26,3 +26,14 @@ export interface BookDoc {
   attribution?: string
   sections: Section[]
 }
+
+/** A book as persisted in the IndexedDB `books` store. */
+export interface BookRecord {
+  id: string
+  doc: BookDoc
+  /** Small JPEG data URL rendered from the PDF page 1 or extracted from the EPUB cover. */
+  coverDataUrl?: string
+  addedAt: number
+  originalName?: string
+  originalMime?: string
+}
