@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -32,7 +33,12 @@ import {
 } from './prefs'
 import { getCachedTranslation } from '../translate/cache'
 import { translateText, translationCacheKey } from '../translate/engine'
-import { ChevronLeftIcon, ChevronRightIcon, ListIcon, XIcon } from '../ui/Icons'
+import { getBriefs, saveBriefs } from '../library/briefs'
+import { buildBriefDoc } from '../summary/briefDoc'
+import { estimateSummaries, summarizeSection } from '../summary/engine'
+import type { ChapterBrief } from '../summary/types'
+import { formatUsdRange } from '../convert/estimate'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ListIcon, SparkIcon, XIcon } from '../ui/Icons'
 
 interface ReaderProps {
   book: BookDoc
@@ -46,7 +52,7 @@ type Target = { sectionIndex: number; page: number }
 type TurnDir = 'next' | 'prev'
 /** `auto` turns (tap / swipe / keys) animate in immediately; drag turns follow the finger. */
 type Turn = { dir: TurnDir; target: Target; auto: boolean }
-type SheetName = null | 'toc' | 'typography'
+type SheetName = null | 'toc' | 'typography' | 'summarise'
 
 type TrStatus = 'loading' | 'shown' | 'hidden' | 'error'
 interface TrBlockState {
@@ -139,18 +145,19 @@ interface SectionPageViewProps {
   W: number
   H: number
   prefs: ReaderPrefs
+  briefView: boolean
   trMode: boolean
   trBlocks: Record<string, TrBlockState | undefined>
 }
 
-function SectionPageView({ book, target, W, H, prefs, trMode, trBlocks }: SectionPageViewProps) {
+function SectionPageView({ book, target, W, H, prefs, briefView, trMode, trBlocks }: SectionPageViewProps) {
   const section = book.sections[target.sectionIndex]
   if (!section) return null
   const gap = COLUMN_GAP
   return (
     <div className="absolute inset-0 overflow-hidden">
       <div
-        className="reader-columns"
+        className={briefView ? 'reader-columns reader-columns--brief' : 'reader-columns'}
         lang={book.language ?? 'en'}
         style={{
           width: W,
@@ -400,12 +407,162 @@ function TocPanel({ book, sectionIndex, pageCounts, onJump, onClose }: TocPanelP
   )
 }
 
+interface SummarisePanelProps {
+  book: BookDoc
+  briefs: Record<string, ChapterBrief>
+  status: Record<string, 'queued' | 'running' | 'error'>
+  summing: boolean
+  view: 'full' | 'brief'
+  onStart: () => void
+  onStop: () => void
+  onClose: () => void
+  onSwitchView: (view: 'full' | 'brief') => void
+}
+
+function SummarisePanel({
+  book,
+  briefs,
+  status,
+  summing,
+  view,
+  onStart,
+  onStop,
+  onClose,
+  onSwitchView,
+}: SummarisePanelProps) {
+  const targets = book.sections.filter((section) => !briefs[section.id])
+  const estimate = estimateSummaries(targets)
+  const readyCount = book.sections.length - targets.length
+  return (
+    <div>
+      <div className="mb-3.5 flex items-center justify-between">
+        <h2 className="flex items-center gap-1.5 text-[17px] font-bold tracking-[-0.01em]">
+          <SparkIcon className="h-4 w-4 text-accent" />
+          Summarise this book
+        </h2>
+        <button type="button" className="iconbtn iconbtn--sm" aria-label="Close" onClick={onClose}>
+          <XIcon className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="flex items-baseline justify-between gap-3 rounded-[12px] bg-surface-2 px-3 py-2.5 text-[13px]">
+        <span>
+          {targets.length > 0
+            ? `${targets.length} chapter${targets.length === 1 ? '' : 's'} to summarise`
+            : 'All chapters summarised'}
+          <span className="block text-[11px] leading-4 text-ink-muted">
+            deepseek-flash · thinking off · one call per chapter
+          </span>
+        </span>
+        {targets.length > 0 && (
+          <b className="tabular shrink-0 text-[15px]">
+            {formatUsdRange(estimate.costLowUsd, estimate.costHighUsd)}
+          </b>
+        )}
+      </div>
+
+      <ol className="mt-2 divide-y divide-rule">
+        {book.sections.map((section, index) => {
+          const brief = briefs[section.id]
+          const state = status[section.id]
+          return (
+            <li key={section.id} className="flex items-center gap-2.5 py-2 text-[13px]">
+              <span
+                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold ${
+                  brief
+                    ? ''
+                    : state === 'running'
+                      ? 'bg-accent-soft text-accent'
+                      : state === 'error'
+                        ? ''
+                        : 'bg-surface-2 text-ink-muted'
+                }`}
+                style={
+                  brief
+                    ? {
+                        background: 'color-mix(in srgb, var(--sem-success) 15%, var(--bg))',
+                        color: 'var(--sem-success)',
+                      }
+                    : state === 'error'
+                      ? {
+                          background: 'color-mix(in srgb, var(--sem-error) 12%, var(--bg))',
+                          color: 'var(--sem-error)',
+                        }
+                      : undefined
+                }
+              >
+                {brief ? (
+                  <CheckIcon className="h-3 w-3" />
+                ) : state === 'running' ? (
+                  <span className="spinner h-3 w-3 border-[1.5px]" aria-hidden="true" />
+                ) : state === 'error' ? (
+                  '!'
+                ) : state === 'queued' ? (
+                  '…'
+                ) : (
+                  index + 1
+                )}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                {index + 1}. {section.title}
+              </span>
+              <span className="shrink-0 text-[11px] text-ink-muted">
+                {brief
+                  ? 'ready'
+                  : state === 'running'
+                    ? 'summarising…'
+                    : state === 'error'
+                      ? 'failed · retry'
+                      : state === 'queued'
+                        ? 'queued'
+                        : ''}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+
+      <p className="mt-1 text-[11px] leading-4 text-ink-muted">
+        Only chapter text is sent to DeepSeek. Briefs are cached locally — finished chapters are
+        never re-charged.
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {summing ? (
+          <button type="button" className="btn btn--ghost flex-1" onClick={onStop}>
+            Stop
+          </button>
+        ) : targets.length > 0 ? (
+          <button type="button" className="btn btn--primary flex-1" onClick={onStart}>
+            <SparkIcon className="h-4 w-4" />
+            Summarise {targets.length} chapter{targets.length === 1 ? '' : 's'}
+          </button>
+        ) : null}
+        {readyCount > 0 &&
+          (view === 'brief' ? (
+            <button type="button" className="btn btn--ghost flex-1" onClick={() => onSwitchView('full')}>
+              Full text
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--secondary flex-1"
+              onClick={() => onSwitchView('brief')}
+            >
+              <SparkIcon className="h-4 w-4" />
+              Read briefs ({readyCount})
+            </button>
+          ))}
+      </div>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ */
 /*  Reader                                                             */
 /* ------------------------------------------------------------------ */
 
 export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderProps) {
-  const sections = book.sections
   const reducedMotion = useReducedMotion()
 
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => loadReaderPrefs())
@@ -421,7 +578,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   // Restore this book's saved position once.
   const [initialProgress] = useState(() => loadBookProgress(book.id))
   const [sectionIndex, setSectionIndex] = useState(() =>
-    clamp(initialProgress.sectionIndex, 0, Math.max(0, sections.length - 1)),
+    clamp(initialProgress.sectionIndex, 0, Math.max(0, book.sections.length - 1)),
   )
   const [page, setPage] = useState(() => Math.max(0, initialProgress.page))
   const [pageCounts, setPageCounts] = useState<number[]>([])
@@ -433,6 +590,10 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const [trMode, setTrMode] = useState(false)
   const [trBlocks, setTrBlocks] = useState<Record<string, TrBlockState>>({})
   const [toast, setToast] = useState<string | null>(null)
+  const [briefs, setBriefs] = useState<Record<string, ChapterBrief>>({})
+  const [view, setView] = useState<'full' | 'brief'>('full')
+  const [sumStatus, setSumStatus] = useState<Record<string, 'queued' | 'running' | 'error'>>({})
+  const [summing, setSumming] = useState(false)
 
   const boxRef = useRef<HTMLDivElement>(null)
   const leafRef = useRef<HTMLDivElement>(null)
@@ -451,6 +612,11 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
   const trBlocksRef = useRef(trBlocks)
   trBlocksRef.current = trBlocks
   const pendingRevealRef = useRef<string | null>(null)
+  const briefsRef = useRef(briefs)
+  briefsRef.current = briefs
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const sumCancelRef = useRef(false)
   const dragRef = useRef<{
     pointerId: number
     startX: number
@@ -461,6 +627,12 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     target: Target | null
     progress: number
   } | null>(null)
+
+  // Active document: full text, or the synthetic Briefs edition built from chapter briefs.
+  const hasBriefs = Object.keys(briefs).length > 0
+  const briefDoc = useMemo(() => buildBriefDoc(book, briefs), [book, briefs])
+  const activeDoc = view === 'brief' ? briefDoc : book
+  const sections = activeDoc.sections
 
   // ---- measure the page box (ResizeObserver) --------------------------------
   useLayoutEffect(() => {
@@ -501,6 +673,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         font: prefs.font,
         fontSize: prefs.fontSize,
         lineHeight: prefs.lineHeight,
+        brief: view === 'brief',
         trMode,
         trBlocks,
       }),
@@ -522,7 +695,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
       pageRef.current = nextPage
       setPage(nextPage)
     }
-  }, [box.w, box.h, prefs.font, prefs.fontSize, prefs.lineHeight, fontEpoch, sections, trMode, trBlocks])
+  }, [box.w, box.h, prefs.font, prefs.fontSize, prefs.lineHeight, fontEpoch, sections, view, trMode, trBlocks])
 
   // ---- persist reading position ---------------------------------------------
   useEffect(() => {
@@ -531,6 +704,83 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     const percent = Math.round(((sectionIndex + page / total) / sections.length) * 100)
     saveBookProgress(book.id, { sectionIndex, page, percent })
   }, [book.id, sectionIndex, page, pageCounts, sections.length])
+
+  // ---- chapter briefs: load from IndexedDB, generate via DeepSeek, switch edition ------
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const stored = await getBriefs(book.id)
+      if (alive) setBriefs(stored)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [book.id])
+
+  useEffect(
+    () => () => {
+      sumCancelRef.current = true
+    },
+    [],
+  )
+
+  const startSummaries = useCallback(async () => {
+    if (summing) return
+    const targets = book.sections.filter((section) => !briefsRef.current[section.id])
+    if (targets.length === 0) return
+    sumCancelRef.current = false
+    setSumming(true)
+    const queued: Record<string, 'queued'> = {}
+    for (const section of targets) queued[section.id] = 'queued'
+    setSumStatus(queued)
+    const queue = [...targets]
+    const worker = async () => {
+      while (queue.length > 0 && !sumCancelRef.current) {
+        const section = queue.shift()
+        if (!section) break
+        setSumStatus((previous) => ({ ...previous, [section.id]: 'running' }))
+        try {
+          const brief = await summarizeSection(book, section, { apiKey })
+          const next = { ...briefsRef.current, [section.id]: brief }
+          briefsRef.current = next
+          setBriefs(next)
+          await saveBriefs(book.id, next)
+          setSumStatus((previous) => {
+            const copy = { ...previous }
+            delete copy[section.id]
+            return copy
+          })
+        } catch {
+          setSumStatus((previous) => ({ ...previous, [section.id]: 'error' }))
+        }
+      }
+    }
+    await Promise.all([worker(), worker()])
+    setSumming(false)
+    setSumStatus((previous) => {
+      const next: Record<string, 'error'> = {}
+      for (const [key, value] of Object.entries(previous)) if (value === 'error') next[key] = 'error'
+      return next
+    })
+    setToast(
+      sumCancelRef.current ? 'Summaries stopped — finished chapters are saved' : 'Summary edition ready',
+    )
+  }, [apiKey, book, summing])
+
+  const stopSummaries = useCallback(() => {
+    sumCancelRef.current = true
+  }, [])
+
+  const switchView = useCallback((next: 'full' | 'brief') => {
+    if (turnRef.current || next === viewRef.current) return
+    viewRef.current = next
+    pageRef.current = 0
+    setPage(0)
+    pendingRevealRef.current = null
+    setTrBlocks({})
+    setView(next)
+    setSheet(null)
+  }, [])
 
   // ---- navigation ------------------------------------------------------------
   const describeNext = useCallback((): Target | null => {
@@ -877,12 +1127,12 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
     else setTurn(null)
   }
 
-  // ---- chrome auto-hide (paused in Burmese mode: the prev/next chevrons live there) ----
+  // ---- chrome auto-hide (paused in Burmese mode and while summaries are running) ----
   useEffect(() => {
-    if (!chromeVisible || sheet || turn || trMode) return
+    if (!chromeVisible || sheet || turn || trMode || summing) return
     const timer = window.setTimeout(() => setChromeVisible(false), 4200)
     return () => window.clearTimeout(timer)
-  }, [chromeVisible, sheet, turn, trMode, sectionIndex, page])
+  }, [chromeVisible, sheet, turn, trMode, summing, sectionIndex, page])
 
   // ---- keyboard ----------------------------------------------------------------
   useEffect(() => {
@@ -947,9 +1197,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         className="absolute inset-0 z-0"
         style={{
           paddingTop: 'calc(env(safe-area-inset-top, 0px) + 58px)',
-          paddingBottom: trMode
-            ? 'calc(env(safe-area-inset-bottom, 0px) + 118px)'
-            : 'calc(env(safe-area-inset-bottom, 0px) + 74px)',
+          paddingBottom: `calc(env(safe-area-inset-bottom, 0px) + ${74 + (trMode ? 44 : 0) + (hasBriefs ? 44 : 0)}px)`,
           paddingLeft: prefs.marginPx,
           paddingRight: prefs.marginPx,
           touchAction: 'none',
@@ -968,11 +1216,12 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
             <>
               <div className={`reader-base absolute inset-0 ${turn ? 'overflow-visible' : ''}`}>
                 <SectionPageView
-                  book={book}
+                  book={activeDoc}
                   target={baseTarget}
                   W={W}
                   H={H}
                   prefs={prefs}
+                  briefView={view === 'brief'}
                   trMode={trMode}
                   trBlocks={trBlocks}
                 />
@@ -980,11 +1229,12 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
               {leafTarget && (
                 <div ref={leafRef} className="reader-leaf absolute inset-0" aria-hidden="true" inert>
                   <SectionPageView
-                    book={book}
+                    book={activeDoc}
                     target={leafTarget}
                     W={W}
                     H={H}
                     prefs={prefs}
+                    briefView={view === 'brief'}
                     trMode={trMode}
                     trBlocks={trBlocks}
                   />
@@ -997,7 +1247,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
 
       {/* Top chrome */}
       <header
-        className={`absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pb-2 transition-all duration-300 ${
+        className={`absolute inset-x-0 top-0 z-20 flex items-start gap-0.5 px-2 pb-2 transition-all duration-300 ${
           chromeShown ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-1 opacity-0'
         }`}
         style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 6px)' }}
@@ -1014,11 +1264,20 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
         </div>
         <button
           type="button"
+          className="iconbtn"
+          aria-label="Summarise chapters"
+          title="Summarise chapters"
+          onClick={() => openSheet('summarise')}
+        >
+          <SparkIcon />
+        </button>
+        <button
+          type="button"
           onClick={toggleTranslateMode}
           aria-pressed={trMode}
           aria-label="Burmese translation mode"
           title="Burmese translation mode"
-          className={`mr-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+          className={`mr-0.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-semibold transition-colors ${
             trMode ? 'border-accent bg-accent-soft text-accent' : 'border-rule bg-surface text-ink-muted'
           }`}
         >
@@ -1069,6 +1328,17 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
               </button>
             </div>
           )}
+          {hasBriefs && (
+            <div className="seg seg--fill seg--accent mb-2" role="group" aria-label="Reading view">
+              <button type="button" aria-pressed={view === 'full'} onClick={() => switchView('full')}>
+                Full text
+              </button>
+              <button type="button" aria-pressed={view === 'brief'} onClick={() => switchView('brief')}>
+                <SparkIcon className="h-3 w-3" />
+                Briefs
+              </button>
+            </div>
+          )}
           <div className="tabular mb-2 flex items-center justify-between text-[11px] font-medium leading-4 text-ink-muted">
             <span>
               Chapter {sectionIndex + 1} · page {page + 1} of {currentTotal}
@@ -1088,7 +1358,7 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
       {toast && (
         <div
           role="status"
-          className="pointer-events-none absolute inset-x-0 bottom-28 z-40 flex justify-center px-6"
+          className="pointer-events-none absolute inset-x-0 bottom-28 z-[25] flex justify-center px-6"
         >
           <span className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-bg shadow-[var(--shadow-lg)]">
             {toast}
@@ -1102,7 +1372,9 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
           className="absolute inset-0 z-30 flex flex-col justify-end"
           role="dialog"
           aria-modal="true"
-          aria-label={sheet === 'toc' ? 'Table of contents' : 'Reading settings'}
+          aria-label={
+            sheet === 'toc' ? 'Table of contents' : sheet === 'summarise' ? 'Summarise chapters' : 'Reading settings'
+          }
         >
           <button
             type="button"
@@ -1120,13 +1392,25 @@ export function Reader({ book, apiKey, theme, onThemeChange, onClose }: ReaderPr
                 onThemeChange={onThemeChange}
                 onClose={() => setSheet(null)}
               />
-            ) : (
+            ) : sheet === 'toc' ? (
               <TocPanel
                 book={book}
                 sectionIndex={sectionIndex}
                 pageCounts={pageCounts}
                 onJump={jumpToSection}
                 onClose={() => setSheet(null)}
+              />
+            ) : (
+              <SummarisePanel
+                book={book}
+                briefs={briefs}
+                status={sumStatus}
+                summing={summing}
+                view={view}
+                onStart={() => void startSummaries()}
+                onStop={stopSummaries}
+                onClose={() => setSheet(null)}
+                onSwitchView={switchView}
               />
             )}
           </div>

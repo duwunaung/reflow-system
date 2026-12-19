@@ -20,6 +20,8 @@ export interface MeasureOptions {
   fontSize: number
   lineHeight: number
   gap?: number
+  /** True while rendering the Briefs edition (disables the chapter drop cap, like the reader). */
+  brief?: boolean
   trMode?: boolean
   trBlocks?: Record<string, MeasureCardState | undefined>
 }
@@ -112,7 +114,7 @@ export function measureSectionPages(
 ): number {
   const gap = options.gap ?? COLUMN_GAP
   const host = document.createElement('div')
-  host.className = 'reader-columns'
+  host.className = options.brief ? 'reader-columns reader-columns--brief' : 'reader-columns'
   host.setAttribute('aria-hidden', 'true')
   host.style.cssText = [
     'position:fixed',
