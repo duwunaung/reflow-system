@@ -1,10 +1,10 @@
 # Reflow
 
-Private, local-first ebook reader PWA — DeepSeek-powered PDF → reflowed chapters, a page-flip reader, chapter briefs and tap-to-translate Burmese. Everything runs in the browser on the user's own device; there is no backend.
+Private, local-first ebook reader PWA — DeepSeek-powered PDF → reflowed chapters, a page-flip reader, and chapter briefs. Everything runs in the browser on the user's own device; there is no backend.
 
 - **Architecture spec:** [`ARCHITECTURE.md`](ARCHITECTURE.md)
 - **Design system & brand:** [`design-system/design-preview.html`](design-system/design-preview.html) · logo assets in [`design-system/logo/`](design-system/logo/)
-- **Prototype status:** end-to-end prototype — DeepSeek-key gate → local library (IndexedDB) → add a **PDF** (converted page-by-page with DeepSeek Vision) or **EPUB** (parsed on-device) → paginated 3D page-flip reader → per-chapter **Briefs edition** (DeepSeek `chapter-summary@1`, grounded quotes, cached) → **tap-to-translate EN → မြန်မာ**. Demo mode (`VITE_AI_MODE=mock`) runs the whole flow locally without a key; real mode (`VITE_AI_MODE=real`) calls DeepSeek with your own API key.
+- **Prototype status:** end-to-end prototype — DeepSeek-key gate → local library (IndexedDB) → add a **PDF** (converted page-by-page with DeepSeek Vision) or **EPUB** (parsed on-device) → paginated 3D page-flip reader → per-chapter **Briefs edition** (DeepSeek `chapter-summary@1`, grounded quotes, cached). Demo mode (`VITE_AI_MODE=mock`) runs the whole flow locally without a key; real mode (`VITE_AI_MODE=real`) calls DeepSeek with your own API key.
 
 ## Stack
 
@@ -12,7 +12,7 @@ Private, local-first ebook reader PWA — DeepSeek-powered PDF → reflowed chap
 - Tailwind CSS v4 (`@tailwindcss/vite`) with semantic colour utilities mapped to the design tokens (`bg-bg`, `text-ink`, `bg-accent-soft`, …)
 - `vite-plugin-pwa` (auto-update service worker, manifest, icons)
 - Self-hosted variable fonts via `@fontsource-variable/*` (Inter, Literata, Source Serif 4, Noto Sans Myanmar)
-- `pdfjs-dist` (lazy-loaded on first PDF upload) for PDF page rendering + text extraction; `fflate` for EPUB unzip; `idb` for IndexedDB (`reflow` v2: `books`, `briefs`, `translations`)
+- `pdfjs-dist` (lazy-loaded on first PDF upload) for PDF page rendering + text extraction; `fflate` for EPUB unzip; `idb` for IndexedDB (`reflow` v2: `books`, `briefs`)
 - No backend, no analytics, no router — GitHub Pages static hosting
 
 ## Run locally
@@ -35,7 +35,6 @@ The prototype defaults to **demo mode** (`VITE_AI_MODE=mock`) so you never need 
 | Network | **No requests at all** | Key + balance call to `api.deepseek.com` |
 | PDF conversion | Local sample (first 2 chapters of the demo book, 2 fake chapters) | `deepseek-flash` Vision, one call per page |
 | Chapter briefs | Derived locally from chapter text | `deepseek-flash` `chapter-summary@1`, one call per chapter |
-| Translation | 11 hand-written Chapter-1 Burmese fixtures + demo notice | `deepseek-flash` `translate-my@1`, one call per tapped paragraph |
 
 **Demo keys you can type on the gate**
 
@@ -61,7 +60,7 @@ On GitHub Pages: repo **Settings → Secrets and variables → Actions → Varia
 2. **Library shelf** (IndexedDB `reflow` → `books`)
    - Bundled demo book (**The Art of War**, 13 chapters · ~10,400 words) is seeded once; the shelf lists every book with generated cover, source badge, reading progress (percent + chapter)
    - **Add a book** accepts `.pdf` and `.epub`
-   - Remove book (× on the cover → confirm sheet) deletes the book, its progress and its briefs; cached translations stay
+   - Remove book (× on the cover → confirm sheet) deletes the book, its progress and its briefs
    - Balance chip + **Settings** icon (sliders) in the header; zero-balance / balance-error notices on the home screen
    - **Settings is its own screen** (back arrow returns to the library): Connection card (masked key, remember state, balance + refresh, endpoint override in real mode, Demo mode / Key valid badge), theme switcher (Paper / Sepia / Night), Disconnect + privacy note. Nothing about the connection is shown on the home shelf.
 3. **EPUB import (on-device, no AI)** — `fflate` unzip → DRM check (`META-INF/encryption.xml`) → OPF metadata/spine/manifest → `nav.xhtml` / NCX table of contents → XHTML walked into `paragraph / heading / listItem / quote` blocks (text only, never raw HTML) → cover extracted and downscaled. Chapters keep the book's real titles.
@@ -83,12 +82,7 @@ On GitHub Pages: repo **Settings → Secrets and variables → Actions → Varia
    - Real mode: one `deepseek-flash` call per chapter (`chapter-summary@1`, thinking off, temperature 0.3, `json_object`, `[[blockId]]`-marked chapter text) → `{ tldr, keyPoints[3–5], quote, terms }`; **quote grounding** verifies the quote is a verbatim substring of a real block (otherwise dropped); one repair retry; briefs persisted in IndexedDB `briefs`
    - Demo mode: deterministic local briefs built from chapter sentences (labelled as demo)
    - Once any brief exists the footer shows **Full text | ✦ Briefs**; the Briefs edition is a real paginated, flippable book (TL;DR, bullets, pull quote, key terms per chapter; placeholders for unsummarised chapters) sharing the same reader engine
-7. **Tap-to-translate — EN → မြန်မာ** (paragraph on-demand, draft beta · ARCHITECTURE.md §6.7)
-   - `EN→မြန်မာ` pill toggles Burmese mode; tap any paragraph → a **paragraph-anchored overlay** appears exactly over that paragraph's box showing *only* the Burmese translation (Noto Sans Myanmar, `lang="my"`, 1.95 line-height; surface card with a thin accent rule and a small × button). **The page never reflows** — page count, position and paragraph DOM stay identical. Longer translations scroll inside the card. Loading shows slim shimmer bars only; errors show one retry line ("Couldn't translate — tap to retry"). Dismiss by tapping outside, the × button, or Esc; page turns wait until the overlay is closed. The footer carries the `AI draft` label; offline toast
-   - While on: tap translates blocks; page turns via drag-flip, margin taps and footer ‹ › chevrons (chrome stays visible)
-   - Cache: IndexedDB `translations`, key `sha256(normalised text):my:deepseek-flash:translate-my@1`; cached cards re-appear whenever mode is switched on (works in both Full text and Briefs)
-   - Real mode: `translate-my@1` (thinking off, temperature 0.2, `json_object`), Myanmar-script/length checks, one repair retry; demo mode: 11 hand-written Chapter-1 Burmese fixtures + a demo notice
-8. **PWA** — installable, offline shell; pdf.js worker/engine and fonts are bundled (large assets are precached after first load).
+7. **PWA** — installable, offline shell; pdf.js worker/engine and fonts are bundled (large assets are precached after first load).
 
 ## Design tokens → Tailwind
 
@@ -106,7 +100,7 @@ Components (`.btn`, `.field`, `.switch`, `.seg`, `.chip`, `.badge`, `.notice`, `
 
 ```
 reflow-system/
-├─ ARCHITECTURE.md                full product + technical architecture (incl. §6.7 translation)
+├─ ARCHITECTURE.md                full product + technical architecture
 ├─ design-system/                 design-preview.html + brand logo assets
 ├─ .github/workflows/deploy.yml   GitHub Pages deploy (set Pages source to "GitHub Actions")
 ├─ public/
@@ -126,8 +120,7 @@ reflow-system/
 │  ├─ convert/                    pdfjs wrapper, PDF prompts, Vision page call, HTML → blocks, chapter assembler, job engine, estimate
 │  ├─ summary/                    chapter brief prompts, engine (grounding, repair retry), briefDoc (Briefs edition), types
 │  ├─ demo/                       artOfWar.json fixture (13 chapters) + demo book
-│  ├─ reader/                     Reader.tsx (pagination, 3D flip, TOC, Aa, Summarise, translate), paginator.ts, prefs.ts
-│  ├─ translate/                  engine.ts, prompt.ts, cache.ts (IndexedDB), mockTranslations.json
+│  ├─ reader/                     Reader.tsx (pagination, 3D flip, TOC, Aa, Summarise, Briefs), paginator.ts, prefs.ts
 │  ├─ lib/                        storage helpers (key/base URL/theme), image downscale
 │  ├─ onboarding/Gate.tsx         hard-gate screen
 │  ├─ shelf/Shelf.tsx             library shelf, EPUB import, PDF confirm/progress, delete confirm, Settings screen (Connection)
@@ -154,21 +147,20 @@ Open http://localhost:5173 → paste your key → `Test & continue` (shows your 
 - **EPUB**: Add a book → choose a DRM-free `.epub` (parsed locally, zero tokens).
 - **PDF**: Add a book → choose a `.pdf` → review pages/estimate → **Convert with DeepSeek** (costs ~$0.001–0.002 per page; cancel any time).
 - **Briefs**: open a book → ✦ (top bar) → **Summarise N chapters** → then flip with **Full text | ✦ Briefs**.
-- **Burmese**: `EN→မြန်မာ` pill → tap any paragraph → overlay with the Burmese AI draft; cached in IndexedDB.
 
 ## Security notes
 
 - The DeepSeek key never leaves the browser except as the `Authorization` header sent to the configured endpoint (default `https://api.deepseek.com`).
 - No third-party scripts; fonts are bundled.
 - Disconnecting removes the key from both storages and returns to the gate.
-- Uploaded books and briefs live only in this browser's IndexedDB; PDF page images and text are sent to DeepSeek only when you start a conversion, summary or translation.
+- Uploaded books and briefs live only in this browser's IndexedDB; PDF page images and text are sent to DeepSeek only when you start a conversion or summary.
 
 ## Milestones
 
 - ✅ Scaffold, PWA shell, design tokens, GitHub Pages workflow
 - ✅ Hard-gate onboarding (demo mode + real DeepSeek balance check) + shelf
 - ✅ Demo book fixture (The Art of War) + paginated 3D page-flip reader, TOC, `Aa` sheet, progress
-- ✅ Tap-to-translate EN → မြန်မာ (paragraph-anchored overlay, Noto Sans Myanmar, IndexedDB cache, mock fixtures)
+- ⏳ Word-level dictionary lookup (tap a word → Burmese) — in design
 - ✅ IndexedDB library (books + progress), on-device EPUB import, book removal
 - ✅ AI-assisted PDF → BookDoc conversion with DeepSeek Vision (estimate, progress, cancel, local fallback, demo sample)
 - ✅ Per-chapter briefs with quote grounding + flippable Briefs edition

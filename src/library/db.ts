@@ -1,6 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb'
 
-/** Single IndexedDB database for the app: `reflow` (v2 adds books + briefs to translations). */
+/** Single IndexedDB database for the app: `reflow` (v2: books + briefs). */
 export const DB_NAME = 'reflow'
 export const DB_VERSION = 2
 
@@ -10,7 +10,7 @@ export function getDb(): Promise<IDBPDatabase> {
   if (!dbPromise) {
     dbPromise = openDB(DB_NAME, DB_VERSION, {
       upgrade(database) {
-        for (const store of ['translations', 'books', 'briefs']) {
+        for (const store of ['books', 'briefs']) {
           if (!database.objectStoreNames.contains(store)) database.createObjectStore(store)
         }
       },
